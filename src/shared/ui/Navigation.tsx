@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, type KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 export interface BreadcrumbItem {
   label: string;
@@ -11,7 +11,25 @@ export interface TabItem<T extends string> {
   value: T;
   label: string;
   badge?: number;
+  icon?: ReactNode;
 }
+
+export type TabsAppearance = 'underline' | 'pills' | 'contained';
+
+const tablistStyles: Record<TabsAppearance, string> = {
+  underline: 'gap-2 border-b border-[var(--color-border)]',
+  pills: 'gap-1.5',
+  contained: 'gap-1 rounded-[var(--radius-md)] bg-[var(--color-elevated)] p-1',
+};
+
+const tabStyles: Record<TabsAppearance, string> = {
+  underline:
+    'border-b-2 border-transparent px-3 aria-selected:border-[var(--color-primary)] aria-selected:bg-[var(--color-primary-soft)] aria-selected:text-[var(--color-primary)]',
+  pills:
+    'rounded-[var(--radius-md)] border border-transparent px-3 aria-selected:border-[var(--color-border-strong)] aria-selected:bg-[var(--color-primary-soft)] aria-selected:text-[var(--color-primary)]',
+  contained:
+    'rounded-[var(--radius-sm)] border border-transparent px-3 aria-selected:border-[var(--color-border)] aria-selected:bg-[var(--color-surface)] aria-selected:text-[var(--color-text)] aria-selected:shadow-sm',
+};
 
 export function Breadcrumbs({
   items,
@@ -50,11 +68,13 @@ export function Tabs<T extends string>({
   items,
   value,
   onChange,
+  appearance = 'underline',
   'aria-label': ariaLabel = 'Вкладки',
 }: {
   items: readonly TabItem<T>[];
   value: T;
   onChange: (value: T) => void;
+  appearance?: TabsAppearance;
   'aria-label'?: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -76,7 +96,12 @@ export function Tabs<T extends string>({
     select(next);
   };
   return (
-    <div role="tablist" aria-label={ariaLabel} className="flex gap-2 border-b">
+    <div
+      role="tablist"
+      aria-label={ariaLabel}
+      data-tabs-appearance={appearance}
+      className={`flex max-w-full overflow-x-auto ${tablistStyles[appearance]}`}
+    >
       {items.map((item, index) => (
         <button
           key={item.value}
@@ -89,11 +114,19 @@ export function Tabs<T extends string>({
           tabIndex={item.value === value ? 0 : -1}
           onClick={() => select(index)}
           onKeyDown={(event) => onKeyDown(event, index)}
-          className="min-h-11 min-w-11 border-b-2 border-transparent px-3 text-[var(--color-text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] aria-selected:border-[var(--color-primary)] aria-selected:bg-[var(--color-primary-soft)] aria-selected:text-[var(--color-primary)]"
+          className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 text-sm font-semibold text-[var(--color-text-secondary)] transition-[background-color,border-color,color,box-shadow] duration-[var(--motion-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${tabStyles[appearance]}`}
         >
-          {item.label}
+          {item.icon !== undefined && (
+            <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center">
+              {item.icon}
+            </span>
+          )}
+          <span>{item.label}</span>
           {item.badge !== undefined && (
-            <span aria-label={`${item.badge}`} className="ml-2">
+            <span
+              aria-label={`${item.badge}`}
+              className="inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--color-elevated)] px-1.5 py-0.5 text-[10px] leading-none font-bold text-[var(--color-text-secondary)] tabular-nums"
+            >
               {item.badge}
             </span>
           )}

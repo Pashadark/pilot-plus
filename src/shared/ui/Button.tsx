@@ -1,6 +1,14 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'soft' | 'outline' | 'ghost' | 'danger';
+export type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'soft'
+  | 'outline'
+  | 'ghost'
+  | 'danger'
+  | 'success'
+  | 'warning';
 export type ComponentSize = 'xs' | 'sm' | 'md' | 'lg';
 
 const variants: Record<ButtonVariant, string> = {
@@ -15,6 +23,10 @@ const variants: Record<ButtonVariant, string> = {
     'border-transparent bg-transparent text-[var(--color-text)] hover:bg-[var(--color-primary-soft)]',
   danger:
     'border-transparent bg-[var(--color-danger)] text-[var(--color-text-inverse)] hover:opacity-90',
+  success:
+    'border-transparent bg-[var(--color-success)] text-[var(--color-text-inverse)] hover:brightness-95',
+  warning:
+    'border-[var(--color-warning)] bg-[var(--color-warning-soft)] text-[var(--color-text)] hover:brightness-95',
 };
 
 const sizes: Record<ComponentSize, string> = {
