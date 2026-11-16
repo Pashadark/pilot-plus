@@ -25,6 +25,22 @@ test('витрина публикует контракт администрат�
   await expect(page.getByText('Администратор компании', { exact: true })).toBeVisible();
 });
 
+test('лаборатория публикует каталог действий, табов, иконок и состояний', async ({ page }) => {
+  await expect(page.getByRole('navigation', { name: 'Разделы дизайн-системы' })).toBeVisible();
+  await expect(page.getByTestId('ui-kit-interface-lab')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Кнопки и действия', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Табы и переключатели', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Каталог иконок', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Состояния интерфейса', level: 2 })).toBeVisible();
+});
+
+test('внутреннее меню открывает выбранный раздел', async ({ page }) => {
+  const link = page.getByRole('link', { name: 'Кнопки', exact: true });
+  await link.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#lab-actions$/);
+});
+
 test('витрина запускает четыре типа системных уведомлений', async ({ page }) => {
   for (const [button, title] of [
     ['Показать успех', 'Операция выполнена'],
