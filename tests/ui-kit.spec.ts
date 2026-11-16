@@ -41,6 +41,22 @@ test('внутреннее меню открывает выбранный раз
   await expect(page).toHaveURL(/#lab-actions$/);
 });
 
+test('лаборатория переключает contained-табы и период данных', async ({ page }) => {
+  const containedTabs = page.getByRole('tablist', { name: 'Пример вкладок contained' });
+  await containedTabs.getByRole('tab', { name: /События/ }).click();
+  await expect(containedTabs.getByRole('tab', { name: /События/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+
+  const period = page.getByRole('group', { name: 'Период данных' });
+  await period.getByRole('button', { name: 'Неделя' }).click();
+  await expect(period.getByRole('button', { name: 'Неделя' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
 test('витрина запускает четыре типа системных уведомлений', async ({ page }) => {
   for (const [button, title] of [
     ['Показать успех', 'Операция выполнена'],
@@ -79,7 +95,7 @@ test('светлая тема использует визуальные токе
 test('каталог сохраняет плотность Mosaic на телефоне', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/ui-kit');
-  await expect(page.getByRole('heading', { name: 'Дизайн-система Pilot+' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Дизайн-система СУПА ПРО' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
@@ -150,7 +166,7 @@ test('дизайн-система доступна из приложения', a
   await page.getByRole('link', { name: 'Дизайн-система' }).click();
   await expect(page).toHaveURL(/\/ui-kit$/);
   await expect(
-    page.getByRole('heading', { name: 'Дизайн-система Pilot+', level: 1 }),
+    page.getByRole('heading', { name: 'Дизайн-система СУПА ПРО', level: 1 }),
   ).toBeVisible();
 });
 

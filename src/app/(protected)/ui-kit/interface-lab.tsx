@@ -265,7 +265,7 @@ export function InterfaceLab() {
             <div className="max-w-3xl">
               <div className="mb-4 flex items-center gap-2">
                 <Badge tone="primary">Interface Lab</Badge>
-                <Badge tone="success">Production ready</Badge>
+                <Badge tone="success">Готово к работе</Badge>
               </div>
               <h2 className="text-2xl font-bold tracking-[-0.03em] text-balance text-[var(--color-text)] md:text-3xl">
                 Рабочие компоненты Supa Pro
