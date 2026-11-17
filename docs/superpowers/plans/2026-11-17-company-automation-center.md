@@ -1,61 +1,37 @@
-# Company Automation Center Implementation Plan
+# Company Automation Module Cards Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build a company-wide automation center in the Supa Pro profile where the owner can inspect integrations and safely enable, pause, and configure real notification automations.
+**Goal:** Replace the single Avito control in the Supa Pro profile with ten company module cards whose switches control real server behavior.
 
-**Architecture:** Add one tenant-scoped persistence model for automation policy overrides while preserving current behavior when no row exists. A typed registry describes the available automations, server adapters combine policy, runtime health, and existing integration state, and every affected producer checks the policy only after an event is confirmed and immediately before it queues an external action. The existing Avito control remains the source of truth and is presented through the same UI contract instead of being duplicated.
+**Architecture:** Store tenant-scoped policy overrides for modules that do not already have an authoritative integration control. Adapt Avito, telematics, fines and Telegram state into one card contract, and add late server-side policy gates immediately before external actions while preserving source events and GPS ingestion.
 
 **Tech Stack:** Next.js 16 App Router and Server Actions, React 19, TypeScript, Tailwind CSS, React Icons, Prisma/PostgreSQL, Vitest and Testing Library.
 
 ## Global Constraints
 
-- Use **Supa Pro** or the established Russian form **СУПА ПРО** for all new visible product copy.
-- Reuse the existing Supa Pro design tokens and React Icons package; do not redraw or substitute the production logo.
-- Settings are company-scoped; only the authenticated `SUPER_ADMIN` owner with company membership can mutate them.
-- Disabling an automation stops its external notification or automatic action, not source-event persistence or GPS ingestion.
-- A missing setting row preserves the current production behavior by resolving to enabled.
-- Existing Avito control remains authoritative and keeps its present safety checks.
-- Do not add UI-only switches: every enabled control must alter server behavior.
-- Do not expose integration secrets, tokens, or full external identifiers.
-- Keep unrelated dirty files, especially fines and rental-constructor work, untouched.
+- Use **Supa Pro** or **СУПА ПРО** in all new visible product copy.
+- Reuse the existing design tokens, shared UI components and React Icons package.
+- Cards are company-scoped; only the authenticated `SUPER_ADMIN` owner may change them.
+- A missing policy row preserves current production behavior.
+- Turning a module off stops its notifications/actions, never source data collection or persistence.
+- Avito remains backed by its existing control and is not duplicated.
+- A visible switch must always alter real server behavior.
+- Never expose secrets or encrypted integration fields.
+- Do not edit unrelated dirty fines or rental-constructor files.
 
 ---
 
-## File Structure
-
-### New module
-
-- `src/modules/company-automation/keys.ts` — stable TypeScript keys, groups, labels and defaults.
-- `src/modules/company-automation/types.ts` — UI/server contracts shared by the profile and actions.
-- `src/modules/company-automation/server/policy.ts` — tenant-scoped policy reads, upserts and runtime markers.
-- `src/modules/company-automation/server/access.ts` — resolves the owner and company without depending on Avito connectivity.
-- `src/modules/company-automation/server/queries.ts` — builds automation and integration cards from real data.
-- `src/modules/company-automation/server/actions.ts` — validated Server Actions with audit logging.
-- `src/modules/company-automation/components/CompanyAutomationCenter.tsx` — filters, summary and responsive card grid.
-- `src/modules/company-automation/components/AutomationCard.tsx` — accessible switch/status card.
-- `src/modules/company-automation/components/AutomationSettingsDrawer.tsx` — focused settings panel for one scenario.
-
-### Existing files changed
-
-- `src/database/prisma/schema.prisma` and a new migration — store company policy overrides.
-- `src/modules/profile/ProfilePage.tsx` and `ProfileWorkspace.tsx` — replace the single Avito card with the center.
-- `src/modules/profile/AvitoControlCard.tsx` — retire direct rendering after the adapter is live, keeping it until regression tests move.
-- Notification/event producers under `src/modules/bot-api`, `src/modules/telematics`, `src/modules/vehicles`, `src/modules/fuel-stations`, and `src/modules/fines` — add late policy gates.
-- `src/app/(protected)/ui-kit/sections.tsx` — add the production automation card specimen without changing existing examples.
-
----
-
-### Task 1: Persist company automation policy overrides
+### Task 1: Add company module policy storage
 
 **Files:**
 - Modify: `src/database/prisma/schema.prisma`
-- Create: `src/database/prisma/migrations/20261117090000_add_company_automation_settings/migration.sql`
-- Create: `src/database/prisma/company-automation-schema.test.ts`
+- Create: `src/database/prisma/migrations/20261117090000_add_company_module_settings/migration.sql`
+- Create: `src/database/prisma/company-module-setting-schema.test.ts`
 
 **Interfaces:**
-- Produces: Prisma model `CompanyAutomationSetting` with `@@unique([companyId, key])`.
-- Produces: `Company.automationSettings` relation consumed by policy queries.
+- Produces: `CompanyModuleSetting` with one row per `companyId` and `key`.
+- Produces: `Company.moduleSettings` relation.
 
 - [ ] **Step 1: Write the failing schema test**
 
@@ -65,261 +41,231 @@ import { expect, it } from 'vitest';
 
 const schema = readFileSync('src/database/prisma/schema.prisma', 'utf8');
 
-it('stores one company-scoped override per automation key', () => {
-  expect(schema).toContain('model CompanyAutomationSetting');
-  expect(schema).toContain('automationSettings');
+it('stores one module override per company and key', () => {
+  expect(schema).toContain('model CompanyModuleSetting');
+  expect(schema).toContain('moduleSettings');
   expect(schema).toContain('@@unique([companyId, key])');
 });
 ```
 
-- [ ] **Step 2: Run the schema test and verify RED**
+- [ ] **Step 2: Verify RED**
 
-Run: `npx vitest run src/database/prisma/company-automation-schema.test.ts`
+Run: `npx vitest run src/database/prisma/company-module-setting-schema.test.ts`
 
-Expected: FAIL because the model and relation do not exist.
+Expected: FAIL because the model is absent.
 
-- [ ] **Step 3: Add the Prisma relation and model**
+- [ ] **Step 3: Add the model and migration**
 
 ```prisma
-model CompanyAutomationSetting {
-  id            String   @id @default(cuid())
+model CompanyModuleSetting {
+  id            String    @id @default(cuid())
   companyId     String
-  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  key           String   @db.VarChar(80)
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  key           String    @db.VarChar(64)
   enabled       Boolean
-  config        Json?
   lastRunAt     DateTime? @db.Timestamptz(3)
   lastSuccessAt DateTime? @db.Timestamptz(3)
   lastErrorCode String?
-  createdAt     DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
   @@unique([companyId, key])
   @@index([companyId, enabled])
 }
 ```
 
-Add `automationSettings CompanyAutomationSetting[]` to `Company`.
+Create the equivalent SQL table, unique index, enabled index and cascading company foreign key.
 
-- [ ] **Step 4: Add an idempotent migration**
+- [ ] **Step 4: Validate and verify GREEN**
 
-```sql
-CREATE TABLE "CompanyAutomationSetting" (
-  "id" TEXT NOT NULL,
-  "companyId" TEXT NOT NULL,
-  "key" VARCHAR(80) NOT NULL,
-  "enabled" BOOLEAN NOT NULL,
-  "config" JSONB,
-  "lastRunAt" TIMESTAMPTZ(3),
-  "lastSuccessAt" TIMESTAMPTZ(3),
-  "lastErrorCode" TEXT,
-  "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMPTZ(3) NOT NULL,
-  CONSTRAINT "CompanyAutomationSetting_pkey" PRIMARY KEY ("id"),
-  CONSTRAINT "CompanyAutomationSetting_companyId_fkey"
-    FOREIGN KEY ("companyId") REFERENCES "Company"("id") ON DELETE CASCADE ON UPDATE CASCADE
-);
+Run: `npx prisma format && npx prisma validate && npx prisma generate && npx vitest run src/database/prisma/company-module-setting-schema.test.ts`
 
-CREATE UNIQUE INDEX "CompanyAutomationSetting_companyId_key_key"
-  ON "CompanyAutomationSetting"("companyId", "key");
-CREATE INDEX "CompanyAutomationSetting_companyId_enabled_idx"
-  ON "CompanyAutomationSetting"("companyId", "enabled");
-```
+Expected: all commands pass.
 
-- [ ] **Step 5: Validate Prisma and verify GREEN**
-
-Run: `npx prisma format && npx prisma validate && npx prisma generate && npx vitest run src/database/prisma/company-automation-schema.test.ts`
-
-Expected: schema validation succeeds and the test passes.
-
-- [ ] **Step 6: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
-git add src/database/prisma/schema.prisma src/database/prisma/migrations/20261117090000_add_company_automation_settings/migration.sql src/database/prisma/company-automation-schema.test.ts
-git commit -m "feat(automation): add company policy storage"
+git add src/database/prisma
+git commit -m "feat(automation): add company module settings"
 ```
 
-### Task 2: Define the typed registry and policy service
+### Task 2: Implement the typed module registry and policy service
 
 **Files:**
-- Create: `src/modules/company-automation/keys.ts`
+- Create: `src/modules/company-automation/modules.ts`
 - Create: `src/modules/company-automation/types.ts`
 - Create: `src/modules/company-automation/server/policy.ts`
 - Create: `src/modules/company-automation/server/policy.test.ts`
 
 **Interfaces:**
-- Produces: `AutomationKey`, `AUTOMATION_DEFINITIONS`, `isAutomationEnabled`, `setAutomationPolicy`, `recordAutomationResult`.
-- Consumes: `PrismaClient.companyAutomationSetting` from Task 1.
+- Produces: `CompanyModuleKey`, `COMPANY_MODULES`, `isCompanyModuleEnabled`, `setCompanyModuleEnabled`.
 
-- [ ] **Step 1: Write failing policy tests**
+- [ ] **Step 1: Write failing default and tenant tests**
 
 ```ts
-it('preserves production behavior when no override exists', async () => {
-  database.companyAutomationSetting.findUnique.mockResolvedValue(null);
-  await expect(isAutomationEnabled('company-1', 'RENTAL_RETURN_REMINDER', database)).resolves.toBe(true);
+it('keeps existing behavior when no override exists', async () => {
+  database.companyModuleSetting.findUnique.mockResolvedValue(null);
+  await expect(isCompanyModuleEnabled('company-1', 'DRIVING_SAFETY', database)).resolves.toBe(true);
 });
 
-it('returns the stored tenant-scoped override', async () => {
-  database.companyAutomationSetting.findUnique.mockResolvedValue({ enabled: false });
-  await expect(isAutomationEnabled('company-1', 'SPEEDING_ALERT', database)).resolves.toBe(false);
-  expect(database.companyAutomationSetting.findUnique).toHaveBeenCalledWith({
-    where: { companyId_key: { companyId: 'company-1', key: 'SPEEDING_ALERT' } },
-    select: { enabled: true },
-  });
+it('reads the compound company and key identity', async () => {
+  database.companyModuleSetting.findUnique.mockResolvedValue({ enabled: false });
+  await expect(isCompanyModuleEnabled('company-1', 'FINES', database)).resolves.toBe(false);
 });
 ```
 
-- [ ] **Step 2: Run the policy tests and verify RED**
+- [ ] **Step 2: Verify RED**
 
 Run: `npx vitest run src/modules/company-automation/server/policy.test.ts`
 
-Expected: FAIL because the module is missing.
+Expected: FAIL because the module is absent.
 
-- [ ] **Step 3: Add stable keys and registry metadata**
-
-Define this exact union in `keys.ts`:
+- [ ] **Step 3: Define exact module keys**
 
 ```ts
-export const AUTOMATION_KEYS = [
-  'NEW_LEAD_STAFF_ALERT',
-  'RENTAL_RETURN_REMINDER',
-  'OVERDUE_RETURN_ALERT',
-  'LEASE_PAYMENT_REMINDER',
-  'DEPOSIT_CLOSURE_REMINDER',
-  'SPEEDING_ALERT',
-  'HARSH_ACCELERATION_ALERT',
-  'HARSH_BRAKING_ALERT',
-  'REGIONAL_GEOFENCE_ALERT',
-  'SIGNAL_LOSS_ALERT',
-  'SERVICE_STAY_ALERT',
-  'IMPOUND_STAY_ALERT',
-  'FUEL_STATION_ALERT',
-  'SCHEDULED_FINE_SYNC',
-  'NEW_FINE_ALERT',
-  'FINE_PAYMENT_REMINDER',
-  'MISSING_FINE_ARCHIVE',
+export const COMPANY_MODULE_KEYS = [
+  'AVITO',
+  'STAFF_BOT',
+  'CLIENT_BOT',
+  'GLONASSSOFT',
+  'GEOFENCES',
+  'DRIVING_SAFETY',
+  'SERVICE_AND_IMPOUND',
+  'RETURNS_AND_PAYMENTS',
+  'FINES',
+  'BACKUPS',
 ] as const;
 
-export type AutomationKey = (typeof AUTOMATION_KEYS)[number];
+export type CompanyModuleKey = (typeof COMPANY_MODULE_KEYS)[number];
 ```
 
-Add definitions with Russian labels, group, description, default recipients, whether confirmation is required, and an icon identifier. Do not store React components in the server registry.
+`COMPANY_MODULES` contains the approved Russian name, one-sentence description and icon identifier for every key.
 
-- [ ] **Step 4: Implement late policy reads and idempotent upserts**
+- [ ] **Step 4: Implement policy reads and upserts**
 
 ```ts
-export async function isAutomationEnabled(
-  companyId: string,
-  key: AutomationKey,
-  database: Pick<PrismaClient, 'companyAutomationSetting'> = prisma,
-) {
-  const setting = await database.companyAutomationSetting.findUnique({
+export async function isCompanyModuleEnabled(companyId: string, key: CompanyModuleKey, database = prisma) {
+  const row = await database.companyModuleSetting.findUnique({
     where: { companyId_key: { companyId, key } },
     select: { enabled: true },
   });
-  return setting?.enabled ?? true;
+  return row?.enabled ?? true;
 }
 ```
 
-`setAutomationPolicy` must upsert only the provided company/key and merge validated JSON configuration. `recordAutomationResult` updates `lastRunAt`, `lastSuccessAt`, and `lastErrorCode` without changing `enabled`.
+`setCompanyModuleEnabled` performs an idempotent upsert and accepts only keys from the typed registry.
 
-- [ ] **Step 5: Run tests and typecheck**
+- [ ] **Step 5: Verify and commit**
 
 Run: `npx vitest run src/modules/company-automation/server/policy.test.ts && npm run typecheck`
 
-Expected: all policy tests and TypeScript pass.
-
-- [ ] **Step 6: Commit**
-
 ```bash
 git add src/modules/company-automation
-git commit -m "feat(automation): add typed company policy service"
+git commit -m "feat(automation): add company module policy"
 ```
 
-### Task 3: Add owner access, audited actions and real integration health
+### Task 3: Build real card data and audited owner actions
 
 **Files:**
 - Create: `src/modules/company-automation/server/access.ts`
-- Create: `src/modules/company-automation/server/actions.ts`
-- Create: `src/modules/company-automation/server/actions.test.ts`
 - Create: `src/modules/company-automation/server/queries.ts`
 - Create: `src/modules/company-automation/server/queries.test.ts`
-- Modify: `src/modules/profile/avito-actions.ts`
+- Create: `src/modules/company-automation/server/actions.ts`
+- Create: `src/modules/company-automation/server/actions.test.ts`
 
 **Interfaces:**
-- Produces: `getCompanyAutomationCenterData(): Promise<AutomationCenterData | null>`.
-- Produces: `updateCompanyAutomationAction(input): Promise<ActionResult<AutomationCenterItem>>`.
-- Reuses: `readAvitoControl` and `setAvitoControl` as the source of truth for `AVITO_AUTOREPLY`.
+- Produces: `getCompanyModuleCards(): Promise<CompanyModuleCardData[] | null>`.
+- Produces: `setCompanyModuleAction({ key, enabled })`.
 
-- [ ] **Step 1: Write tenant and audit tests**
-
-Cover these exact cases:
+- [ ] **Step 1: Write failing access and state tests**
 
 ```ts
-it('denies a member before reading or writing company settings', async () => {});
-it('uses only a company shared by the owner and the active membership', async () => {});
-it('writes old and new state to AuditLog in the same transaction', async () => {});
-it('returns integration health without tokens or credentials', async () => {});
+it('denies a non-owner before mutation', async () => {
+  authMocks.getAuthenticatedSession.mockResolvedValue(memberSession);
+  await expect(setCompanyModuleAction({ key: 'FINES', enabled: false })).resolves.toEqual({
+    ok: false,
+    message: 'Управление доступно только владельцу.',
+  });
+  expect(database.companyModuleSetting.upsert).not.toHaveBeenCalled();
+});
+
+it('never reads another company module state', async () => {
+  database.companyMember.findFirst.mockResolvedValue({ companyId: 'company-1' });
+  await getCompanyModuleCards();
+  expect(database.companyModuleSetting.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({ where: { companyId: 'company-1' } }),
+  );
+});
+
+it('returns no secret integration fields', async () => {
+  const cards = await getCompanyModuleCards();
+  expect(JSON.stringify(cards)).not.toMatch(/tokenEncrypted|passwordEncrypted|usernameEncrypted/);
+});
+
+it('audits the previous and next switch state', async () => {
+  await setCompanyModuleAction({ key: 'DRIVING_SAFETY', enabled: false });
+  expect(database.auditLog.create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: expect.objectContaining({
+        changes: { before: { enabled: true }, after: { enabled: false } },
+      }),
+    }),
+  );
+});
+
+it('uses the existing Avito control as its source of truth', async () => {
+  avitoMocks.readAvitoControl.mockResolvedValue({ enabled: true, enabledAt: '2026-11-17T08:00:00Z', updatedAt: '2026-11-17T08:00:00Z' });
+  const cards = await getCompanyModuleCards();
+  expect(cards?.find((card) => card.key === 'AVITO')?.status).toBe('ENABLED');
+});
 ```
 
-Expected audit payload:
+- [ ] **Step 2: Verify RED**
+
+Run: `npx vitest run src/modules/company-automation/server/queries.test.ts src/modules/company-automation/server/actions.test.ts`
+
+Expected: FAIL because query and action modules are absent.
+
+- [ ] **Step 3: Implement real card adapters**
+
+Use safe fields only:
+
+- Avito: `readAvitoControl` plus `AvitoDialogue` existence;
+- GLONАСССофт: `TelematicsIntegration.enabled`, `lastSuccessAt`, `lastErrorCode`;
+- fines: `FineIntegration.enabled`, `lastSuccessAt`, `lastErrorCode`;
+- staff bot: `TelegramGroupBinding` existence;
+- client bot: count of active confirmed `TelegramIdentity` records;
+- policy-backed modules: `CompanyModuleSetting`;
+- backups: render `NOT_CONNECTED` unless a verified status source exists.
+
+Return `status: 'ENABLED' | 'DISABLED' | 'ERROR' | 'NOT_CONNECTED'`, `canToggle`, and no credentials.
+
+- [ ] **Step 4: Implement confirmed owner actions and audit**
+
+Validate with `z.enum(COMPANY_MODULE_KEYS)`. Route Avito to `setAvitoControl`; route policy-backed modules to `setCompanyModuleEnabled`. Integration cards without a safe server mutation return a typed error instead of changing UI state.
+
+Audit payload:
 
 ```ts
 {
   action: 'UPDATE',
   entityType: 'SYSTEM',
-  entityId: 'company-automation:company-1:SPEEDING_ALERT',
-  entityLabel: 'Превышение скорости',
-  changes: { before: { enabled: true }, after: { enabled: false } },
+  entityId: `company-module:${companyId}:${key}`,
+  entityLabel: definition.title,
+  changes: { before: { enabled: previous }, after: { enabled } },
 }
 ```
 
-- [ ] **Step 2: Run action/query tests and verify RED**
-
-Run: `npx vitest run src/modules/company-automation/server/actions.test.ts src/modules/company-automation/server/queries.test.ts`
-
-Expected: FAIL because access, actions and queries are missing.
-
-- [ ] **Step 3: Implement owner-company resolution**
-
-Resolve the company using an active `CompanyMember` for the authenticated user. Require `session.user.role === 'SUPER_ADMIN'`; do not require an Avito dialogue or Telegram binding just to open the automation center.
-
-- [ ] **Step 4: Implement the action with Zod validation and transaction audit**
-
-Input contract:
-
-```ts
-const updateAutomationSchema = z.object({
-  key: z.enum(AUTOMATION_KEYS),
-  enabled: z.boolean(),
-  config: z.record(z.string(), z.unknown()).optional(),
-});
-```
-
-For `AVITO_AUTOREPLY`, route the update to the existing `setAvitoControl`. For policy keys, call `setAutomationPolicy` and create the audit entry in the same transaction.
-
-- [ ] **Step 5: Build integration cards from real records**
-
-Query only safe fields from:
-
-- `TelematicsIntegration`: `enabled`, `lastAttemptAt`, `lastSuccessAt`, `lastErrorCode`;
-- `FineIntegration`: same safe health fields;
-- `TelegramGroupBinding`: existence and `updatedAt`;
-- `AvitoDialogue`: latest activity timestamp;
-- existing backup health source only if it provides a verified timestamp; otherwise omit the backup card from the first render.
-
-Map connection status to `CONNECTED`, `ATTENTION`, or `NOT_CONNECTED`. Never serialize encrypted columns.
-
-- [ ] **Step 6: Run tests and commit**
+- [ ] **Step 5: Verify and commit**
 
 Run: `npx vitest run src/modules/company-automation/server && npm run typecheck`
 
 ```bash
-git add src/modules/company-automation/server src/modules/profile/avito-actions.ts
-git commit -m "feat(automation): add audited company controls"
+git add src/modules/company-automation/server
+git commit -m "feat(automation): add real module card state"
 ```
 
-### Task 4: Gate real notification producers without stopping source events
+### Task 4: Make module switches control existing server behavior
 
 **Files:**
 - Modify: `src/modules/bot-api/notifications.ts`
@@ -330,210 +276,168 @@ git commit -m "feat(automation): add audited company controls"
 - Modify: `src/modules/vehicles/server/service-visit-service.ts`
 - Modify: `src/modules/telematics/glonasssoft/sync-company.server.ts`
 - Modify: `src/modules/bot-api/scheduled-fine-sync.ts`
-- Test: corresponding existing `*.test.ts` files beside each producer.
+- Test: existing adjacent test files.
 
 **Interfaces:**
-- Consumes: `isAutomationEnabled(companyId, key, database)` from Task 2.
-- Guarantees: source events and state transitions persist even when notifications are paused.
+- Consumes: `isCompanyModuleEnabled(companyId, key, database)`.
+- Guarantees: source facts persist while external actions are paused.
 
-- [ ] **Step 1: Add regression tests for paused policies**
+- [ ] **Step 1: Add failing paused-module tests**
 
-For each producer, mock `isAutomationEnabled` as `false` and assert both sides:
+For each affected producer, set the relevant module to disabled and assert:
 
 ```ts
-expect(database.vehicleEvent.create).toHaveBeenCalled();
+expect(sourcePersistenceMock).toHaveBeenCalled();
 expect(database.botNotificationJob.createMany).not.toHaveBeenCalled();
 ```
 
-Use the equivalent persisted source assertion for rentals, fines, service visits and geofence state.
-
-- [ ] **Step 2: Run the producer tests and verify RED**
-
-Run the focused files:
-
-```bash
-npx vitest run \
-  src/modules/bot-api/client-return-reminders.test.ts \
-  src/modules/bot-api/lease-payment-reminders.test.ts \
-  src/modules/bot-api/gps-event-notifications.test.ts \
-  src/modules/bot-api/client-regional-geofence-notifications.test.ts \
-  src/modules/fuel-stations/server/visit-service.test.ts \
-  src/modules/vehicles/server/service-visit-service.test.ts \
-  src/modules/bot-api/scheduled-fine-sync.test.ts
-```
-
-Expected: new paused-policy assertions fail.
-
-- [ ] **Step 3: Add late policy gates**
-
-Evaluate policy only after a detector or schedule has found real work and immediately before job creation. Map event kinds exactly:
-
-```ts
-const gpsKeyByType = {
-  SPEEDING: 'SPEEDING_ALERT',
-  HARSH_ACCELERATION: 'HARSH_ACCELERATION_ALERT',
-  HARSH_BRAKING: 'HARSH_BRAKING_ALERT',
-} as const satisfies Partial<Record<VehicleEventType, AutomationKey>>;
-```
-
-Apply equivalent fixed keys for return, lease payment, geofence, signal loss, service, impound, fuel station, scheduled fine sync and new-fine alerts.
-
-- [ ] **Step 4: Record runtime outcomes**
-
-After a successful idempotent queue, call `recordAutomationResult` with `success: true`. On a handled external error, record a stable error code without storing message text or PII. Runtime recording must never roll back the source event.
-
-- [ ] **Step 5: Verify focused tests and telematics regression suite**
+- [ ] **Step 2: Verify RED with focused tests**
 
 Run:
 
 ```bash
-npx vitest run src/modules/bot-api src/modules/fuel-stations src/modules/vehicles/server/service-visit-service.test.ts src/modules/telematics/glonasssoft/sync-company.server.test.ts
+npx vitest run src/modules/bot-api/client-return-reminders.test.ts src/modules/bot-api/lease-payment-reminders.test.ts src/modules/bot-api/gps-event-notifications.test.ts src/modules/bot-api/client-regional-geofence-notifications.test.ts src/modules/fuel-stations/server/visit-service.test.ts src/modules/vehicles/server/service-visit-service.test.ts src/modules/bot-api/scheduled-fine-sync.test.ts
 ```
 
-Expected: all selected tests pass and existing geofence/state tests remain green.
+- [ ] **Step 3: Add late module gates**
 
-- [ ] **Step 6: Commit**
+Map existing producers to approved modules:
+
+- speed, acceleration and braking → `DRIVING_SAFETY`;
+- geofence client/staff messages → `GEOFENCES`;
+- service and impound messages → `SERVICE_AND_IMPOUND`;
+- return, deposit and lease reminders → `RETURNS_AND_PAYMENTS`;
+- scheduled sync and fine messages → `FINES`;
+- client-bound notifications → `CLIENT_BOT` in addition to the business module;
+- staff-group notifications → `STAFF_BOT` in addition to the business module.
+
+Check policy after event confirmation and immediately before creating jobs. Do not gate GPS ingestion or event creation.
+
+- [ ] **Step 4: Verify GREEN and commit**
+
+Run: `npx vitest run src/modules/bot-api src/modules/fuel-stations src/modules/vehicles/server/service-visit-service.test.ts src/modules/telematics/glonasssoft/sync-company.server.test.ts`
 
 ```bash
-git add src/modules/bot-api src/modules/fuel-stations/server src/modules/vehicles/server/service-visit-service.ts src/modules/telematics/glonasssoft/sync-company.server.ts
-git commit -m "feat(automation): honor company notification policies"
+git add src/modules/bot-api src/modules/fuel-stations src/modules/vehicles/server/service-visit-service.ts src/modules/telematics/glonasssoft/sync-company.server.ts
+git commit -m "feat(automation): enforce company module switches"
 ```
 
-### Task 5: Build the production automation center UI
+### Task 5: Render the simple module-card grid in the profile
 
 **Files:**
-- Create: `src/modules/company-automation/components/CompanyAutomationCenter.tsx`
-- Create: `src/modules/company-automation/components/AutomationCard.tsx`
-- Create: `src/modules/company-automation/components/AutomationSettingsDrawer.tsx`
-- Create: `src/modules/company-automation/components/CompanyAutomationCenter.test.tsx`
-- Modify: `src/modules/profile/ProfileWorkspace.tsx`
+- Create: `src/modules/company-automation/components/CompanyModuleGrid.tsx`
+- Create: `src/modules/company-automation/components/CompanyModuleCard.tsx`
+- Create: `src/modules/company-automation/components/CompanyModuleGrid.test.tsx`
 - Modify: `src/modules/profile/ProfilePage.tsx`
+- Modify: `src/modules/profile/ProfileWorkspace.tsx`
 - Modify: `src/modules/profile/ProfileWorkspace.test.tsx`
 
 **Interfaces:**
-- Consumes: `AutomationCenterData` and `updateCompanyAutomationAction` from Task 3.
-- Produces: accessible company-level automation controls in the existing profile tab.
+- Consumes: `CompanyModuleCardData[]` and `setCompanyModuleAction`.
+- Produces: a responsive two-column desktop and one-column mobile grid.
 
-- [ ] **Step 1: Write failing interaction tests**
-
-Test the following visible behavior:
+- [ ] **Step 1: Write failing component tests**
 
 ```ts
-it('filters cards by group and state without navigation', async () => {});
-it('keeps the switch unchanged until the server confirms success', async () => {});
-it('rolls the switch back and shows the server error', async () => {});
-it('opens one focused settings drawer and restores trigger focus on close', async () => {});
-it('shows integration health without rendering secret fields', async () => {});
+it('renders ten module cards with icon, title, description and status', () => {
+  render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+  expect(screen.getAllByRole('article')).toHaveLength(10);
+  expect(screen.getByRole('heading', { name: 'Опасное вождение' })).toBeTruthy();
+  expect(screen.getAllByText(/Включено|Выключено|Ошибка|Не подключено/).length).toBeGreaterThan(0);
+});
+
+it('renders a switch only when canToggle is true', () => {
+  render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+  expect(screen.getByRole('switch', { name: 'Опасное вождение' })).toBeTruthy();
+  expect(screen.queryByRole('switch', { name: 'Резервные копии' })).toBeNull();
+});
+
+it('renders Подключить for a missing integration', () => {
+  render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+  expect(screen.getByRole('button', { name: 'Подключить резервные копии' })).toBeTruthy();
+});
+
+it('keeps the old state until the server confirms success', async () => {
+  actionMocks.setCompanyModuleAction.mockReturnValue(new Promise(() => undefined));
+  render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+  const control = screen.getByRole('switch', { name: 'Опасное вождение' });
+  fireEvent.click(control);
+  expect(control.getAttribute('aria-checked')).toBe('true');
+  expect(control.hasAttribute('disabled')).toBe(true);
+});
+
+it('restores the old state and shows an error when saving fails', async () => {
+  actionMocks.setCompanyModuleAction.mockResolvedValue({ ok: false, message: 'Не удалось сохранить настройку.' });
+  render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+  fireEvent.click(screen.getByRole('switch', { name: 'Опасное вождение' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось сохранить настройку.');
+  expect(screen.getByRole('switch', { name: 'Опасное вождение' }).getAttribute('aria-checked')).toBe('true');
+});
 ```
 
-- [ ] **Step 2: Run tests and verify RED**
+- [ ] **Step 2: Verify RED**
 
-Run: `npx vitest run src/modules/company-automation/components/CompanyAutomationCenter.test.tsx src/modules/profile/ProfileWorkspace.test.tsx`
+Run: `npx vitest run src/modules/company-automation/components/CompanyModuleGrid.test.tsx src/modules/profile/ProfileWorkspace.test.tsx`
 
-Expected: FAIL because the center is not rendered.
-
-- [ ] **Step 3: Implement the layout**
-
-Use this hierarchy:
+- [ ] **Step 3: Implement the approved card**
 
 ```tsx
-<section aria-labelledby="company-automation-title">
-  <AutomationSummary />
-  <Tabs aria-label="Категории автоматизации" />
-  <AutomationStateFilters />
-  <div className="grid gap-3 lg:grid-cols-2">
-    {visibleItems.map((item) => <AutomationCard key={item.key} item={item} />)}
+<article className="grid min-h-36 grid-cols-[auto_1fr_auto] items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+  <ModuleIcon />
+  <div className="min-w-0">
+    <h3>{item.title}</h3>
+    <p>{item.description}</p>
+    <Badge>{statusLabel}</Badge>
   </div>
-  <IntegrationGrid />
-  <AutomationSettingsDrawer />
-</section>
+  {item.canToggle ? <ModuleSwitch /> : <Button size="sm">Подключить</Button>}
+</article>
 ```
 
-Cards must use the existing semantic tokens, `Button`, `Badge`, `Tabs`, `AnchoredPopover`/dialog primitives and React Icons. Add no emoji.
+Use React Icons, existing `Badge`, `Button`, semantic colors and an accessible `role="switch"`. Do not add filters, KPI blocks, drawers, emoji or per-user settings.
 
-- [ ] **Step 4: Implement confirmed switches**
+- [ ] **Step 4: Replace the old Avito-only profile section**
 
-Maintain a pending key and update local state only when `result.ok === true`. Critical automations show a confirmation dialog explaining that source events remain stored while messages stop.
+`ProfilePage` loads card data. `ProfileWorkspace` always renders the automation tab for authorized company users and places `CompanyModuleGrid` inside it. The old Avito card is no longer rendered, so there is one control per module.
 
-- [ ] **Step 5: Replace profile wiring**
+- [ ] **Step 5: Verify and commit**
 
-`ProfilePage` loads `getCompanyAutomationCenterData`. `ProfileWorkspace` shows the Automation tab whenever data is available, not only when Avito is connected. Keep `AvitoControlCard` unrendered but intact until its tests are migrated.
-
-- [ ] **Step 6: Verify UI tests and commit**
-
-Run: `npx vitest run src/modules/company-automation/components src/modules/profile`
+Run: `npx vitest run src/modules/company-automation/components src/modules/profile && npm run typecheck`
 
 ```bash
 git add src/modules/company-automation/components src/modules/profile
-git commit -m "feat(profile): add company automation center"
+git commit -m "feat(profile): add automation module cards"
 ```
 
-### Task 6: Add the new pattern to the Supa Pro design system
+### Task 6: Document the card in the design system and verify release readiness
 
 **Files:**
 - Modify: `src/app/(protected)/ui-kit/sections.tsx`
 - Modify: `tests/ui-kit.spec.ts`
+- Create: `docs/runbooks/company-automation-modules.md`
 
 **Interfaces:**
-- Consumes: production `AutomationCard` with fixture data.
-- Produces: one documented card, switch, error, paused and integration state in `/ui-kit`.
+- Produces: one production module-card specimen and a safe rollout checklist.
 
-- [ ] **Step 1: Add a failing browser assertion**
+- [ ] **Step 1: Add a failing UI-kit test**
 
 ```ts
-test('витрина показывает состояния автоматизации компании', async ({ page }) => {
-  await page.goto('/ui-kit#product-automation');
-  await expect(page.getByRole('heading', { name: 'Автоматизация компании' })).toBeVisible();
-  await expect(page.getByText('Работает')).toBeVisible();
-  await expect(page.getByText('Требует внимания')).toBeVisible();
+test('витрина показывает карточки модулей автоматизации', async ({ page }) => {
+  await page.goto('/ui-kit#product-automation-modules');
+  await expect(page.getByRole('heading', { name: 'Модули автоматизации' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Опасное вождение' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Подключить' })).toBeVisible();
 });
 ```
 
-- [ ] **Step 2: Run the browser test and verify RED**
+- [ ] **Step 2: Add the production specimen and verify browser layout**
 
-Run: `npx playwright test tests/ui-kit.spec.ts --grep "Автоматизация компании" --workers=1`
+Render `CompanyModuleCard` with fixture data rather than duplicating markup. Verify light/dark themes, 375 px mobile width, keyboard focus and no horizontal overflow.
 
-Expected: FAIL because the section does not exist.
+- [ ] **Step 3: Write the rollout runbook**
 
-- [ ] **Step 3: Add the production specimen**
+Document backup, `prisma migrate deploy`, Prisma generation, same-release app/worker deployment, canary, audit verification and rollback. Never delete module-setting rows during rollback.
 
-Render the same component contract used by the profile. Show light/dark compatible semantic states and compact mobile width; do not duplicate the production card markup inside `sections.tsx`.
-
-- [ ] **Step 4: Run targeted UI tests**
-
-Run: `npx playwright test tests/ui-kit.spec.ts --grep "Автоматизация компании" --workers=1`
-
-Expected: PASS with no horizontal overflow.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/app/(protected)/ui-kit/sections.tsx tests/ui-kit.spec.ts
-git commit -m "docs(ui-kit): add automation center states"
-```
-
-### Task 7: Final verification and deployment preparation
-
-**Files:**
-- Modify if verification reveals a task-local defect: files listed above only.
-- Create: `docs/runbooks/company-automation-center.md`
-
-**Interfaces:**
-- Produces: tested migration/runbook and deploy-ready branch; does not deploy automatically.
-
-- [ ] **Step 1: Write the rollout runbook**
-
-Document these exact production steps:
-
-1. create a fresh PostgreSQL backup;
-2. run `npx prisma migrate deploy --schema src/database/prisma/schema.prisma`;
-3. run `npx prisma generate`;
-4. deploy application and workers from the same release;
-5. verify Avito, GLONАСССофт, Telegram and fine-integration cards;
-6. toggle one non-critical automation off and on, confirming audit and job suppression;
-7. roll back application code without deleting policy rows if canary fails.
-
-- [ ] **Step 2: Run relevant automated checks**
+- [ ] **Step 4: Run final checks**
 
 ```bash
 npx vitest run src/modules/company-automation src/modules/profile src/modules/bot-api src/modules/fuel-stations src/modules/vehicles/server/service-visit-service.test.ts src/modules/telematics/glonasssoft/sync-company.server.test.ts
@@ -543,42 +447,19 @@ npm run build
 git diff --check
 ```
 
-Expected: targeted tests, TypeScript, scoped lint, production build and diff check pass. Report any unrelated full-suite failure separately without editing unrelated dirty files.
-
-- [ ] **Step 3: Run authenticated browser checks when credentials are available**
+- [ ] **Step 5: Commit**
 
 ```bash
-npx playwright test tests/ui-kit.spec.ts tests/profile.spec.ts --workers=1
+git add src/app/(protected)/ui-kit/sections.tsx tests/ui-kit.spec.ts docs/runbooks/company-automation-modules.md
+git commit -m "docs: add automation module card rollout"
 ```
-
-Verify desktop and mobile, both themes, switch confirmation, failure rollback, keyboard focus and no horizontal overflow.
-
-- [ ] **Step 4: Inspect the final diff**
-
-Confirm:
-
-- no secrets or PII were added;
-- source-event persistence remains outside policy gates;
-- every visible switch reaches a real server guard;
-- Avito still uses its original control;
-- only task files and the runbook are committed.
-
-- [ ] **Step 5: Commit the runbook and verification adjustments**
-
-```bash
-git add docs/runbooks/company-automation-center.md
-git commit -m "docs: add automation center rollout"
-```
-
----
 
 ## Spec Coverage Self-Review
 
-- Company-wide scope, owner access and audit: Tasks 1–3.
-- Existing Avito behavior: Tasks 3 and 5.
-- Real server-side switches with source-event preservation: Tasks 2 and 4.
-- Summary, filters, status cards, settings drawer and mobile behavior: Task 5.
-- Integration health without secrets: Tasks 3 and 5.
-- Shared icons and design-system consistency: Tasks 5 and 6.
-- Safe migration, verification and rollback: Task 7.
-- No-code scenario builder remains intentionally excluded.
+- Ten simple cards with icon, description, status and switch: Task 5.
+- Connect action instead of a false switch: Tasks 3 and 5.
+- Company scope, owner mutation and audit: Tasks 1–3.
+- Real server behavior and source-event preservation: Task 4.
+- Existing Avito source of truth: Task 3.
+- Responsive light/dark design without filters or drawers: Tasks 5–6.
+- Safe migration and rollback: Task 6.
