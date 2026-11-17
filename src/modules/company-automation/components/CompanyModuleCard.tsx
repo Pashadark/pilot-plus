@@ -67,8 +67,11 @@ export function CompanyModuleCard({
               <h3 className="text-[15px] font-bold leading-5 text-[var(--color-text)]">
                 {item.title}
               </h3>
-              <Badge tone={status.tone}>
-                <span className="mr-1.5 size-1.5 rounded-full bg-current" aria-hidden />
+              <Badge
+                tone={status.tone}
+                className="min-h-[18px] px-1.5 py-0 text-[10px] leading-none"
+              >
+                <span className="mr-1 size-1 rounded-full bg-current" aria-hidden />
                 {status.label}
               </Badge>
             </div>

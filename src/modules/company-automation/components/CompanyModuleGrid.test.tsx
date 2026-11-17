@@ -55,6 +55,10 @@ describe('CompanyModuleGrid', () => {
 
     const title = screen.getByRole('heading', { name: 'Опасное вождение' });
     expect(title.parentElement?.textContent).toContain('Включено');
+    const enabledStatus = screen.getAllByText('Включено')[0];
+    expect(enabledStatus.className).toContain('min-h-[18px]');
+    expect(enabledStatus.className).toContain('text-[10px]');
+    expect(enabledStatus.querySelector('[aria-hidden]')?.className).toContain('size-1');
     expect(screen.getAllByText('Версия 1.0.0')).toHaveLength(10);
     expect(screen.getAllByText('Pashadark')).toHaveLength(10);
     expect(screen.getAllByText('Актуальная версия')).toHaveLength(9);

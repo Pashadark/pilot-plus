@@ -33,10 +33,10 @@
 Add this assertion inside the existing test `places the status beside the title and shows version metadata`:
 
 ```tsx
-const enabledStatus = screen.getAllByText('Включено')[0].parentElement;
-expect(enabledStatus?.className).toContain('min-h-[18px]');
-expect(enabledStatus?.className).toContain('text-[10px]');
-expect(enabledStatus?.querySelector('[aria-hidden]')?.className).toContain('size-1');
+const enabledStatus = screen.getAllByText('Включено')[0];
+expect(enabledStatus.className).toContain('min-h-[18px]');
+expect(enabledStatus.className).toContain('text-[10px]');
+expect(enabledStatus.querySelector('[aria-hidden]')?.className).toContain('size-1');
 ```
 
 - [ ] **Step 2: Run the test to verify it fails**
