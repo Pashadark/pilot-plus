@@ -37,6 +37,19 @@ describe('CompanyModuleGrid', () => {
     expect(screen.getByText('Не подключено')).toBeTruthy();
   });
 
+  it('uses a responsive three-column grid and accessible module graphics', () => {
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    const grid = screen.getByTestId('company-module-grid');
+    expect(grid.className).toContain('md:grid-cols-2');
+    expect(grid.className).toContain('xl:grid-cols-3');
+    expect(screen.getAllByTestId('company-module-icon')).toHaveLength(10);
+    expect(screen.getByRole('img', { name: 'Авито' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Рабочий бот' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'ГЛОНАСССофт' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Геозоны' })).toBeTruthy();
+  });
+
   it('renders a switch only for controllable modules', () => {
     render(<CompanyModuleGrid initialItems={moduleFixtures} />);
 

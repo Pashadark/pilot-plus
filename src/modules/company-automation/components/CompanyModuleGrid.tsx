@@ -39,7 +39,10 @@ export function CompanyModuleGrid({ initialItems }: { initialItems: CompanyModul
   }
 
   return (
-    <div className="grid min-w-0 gap-3 lg:grid-cols-2">
+    <div
+      data-testid="company-module-grid"
+      className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3"
+    >
       {items.map((item) => (
         <CompanyModuleCard
           key={item.key}
