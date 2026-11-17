@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { COMPANY_MODULES } from '../modules';
+import type { CompanyModuleCardData } from '../types';
+
+const actionMocks = vi.hoisted(() => ({ setCompanyModuleAction: vi.fn() }));
+vi.mock('../server/actions', () => ({
+  setCompanyModuleAction: actionMocks.setCompanyModuleAction,
+}));
+
+import { CompanyModuleGrid } from './CompanyModuleGrid';
+
+const moduleFixtures: CompanyModuleCardData[] = COMPANY_MODULES.map((definition) => ({
+  ...definition,
+  status: definition.key === 'BACKUPS' ? 'NOT_CONNECTED' : 'ENABLED',
+  enabled: definition.key !== 'BACKUPS',
+  canToggle: definition.key !== 'BACKUPS',
+  lastSuccessAt: null,
+  error: null,
+  connectionHref: null,
+}));
+
+describe('CompanyModuleGrid', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('renders ten module cards with title, description and status', () => {
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    expect(screen.getAllByRole('article')).toHaveLength(10);
+    expect(screen.getByRole('heading', { name: 'Опасное вождение' })).toBeTruthy();
+    expect(screen.getAllByText('Включено')).toHaveLength(9);
+    expect(screen.getByText('Не подключено')).toBeTruthy();
+  });
+
+  it('renders a switch only for controllable modules', () => {
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    expect(screen.getByRole('switch', { name: 'Опасное вождение' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Резервные копии' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Подключить резервные копии' })).toBeTruthy();
+  });
+
+  it('keeps the old state until the server confirms success', () => {
+    actionMocks.setCompanyModuleAction.mockReturnValue(new Promise(() => undefined));
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    const control = screen.getByRole('switch', { name: 'Опасное вождение' });
+    fireEvent.click(control);
+
+    expect(control.getAttribute('aria-checked')).toBe('true');
+    expect(control.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('restores the old state and shows an error when saving fails', async () => {
+    actionMocks.setCompanyModuleAction.mockResolvedValue({
+      ok: false,
+      message: 'Не удалось сохранить настройку.',
+    });
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Опасное вождение' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Не удалось сохранить настройку.',
+    );
+    expect(
+      screen.getByRole('switch', { name: 'Опасное вождение' }).getAttribute('aria-checked'),
+    ).toBe('true');
+  });
+});

@@ -1,0 +1,75 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  getAccess: vi.fn(),
+  readAvitoControl: vi.fn(),
+  prisma: {
+    companyModuleSetting: { findMany: vi.fn() },
+    telematicsIntegration: { findUnique: vi.fn() },
+    fineIntegration: { findUnique: vi.fn() },
+    telegramGroupBinding: { findUnique: vi.fn() },
+    telegramIdentity: { count: vi.fn() },
+    avitoDialogue: { findFirst: vi.fn() },
+  },
+}));
+
+vi.mock('@/database/prisma/client', () => ({ prisma: mocks.prisma }));
+vi.mock('@/modules/leads/avito/control', () => ({ readAvitoControl: mocks.readAvitoControl }));
+vi.mock('./access', () => ({ getCompanyAutomationAccess: mocks.getAccess }));
+
+import { getCompanyModuleCards } from './queries';
+
+describe('getCompanyModuleCards', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getAccess.mockResolvedValue({
+      userId: 'user-1',
+      email: 'owner@example.test',
+      companyId: 'company-1',
+      canManage: true,
+    });
+    mocks.prisma.companyModuleSetting.findMany.mockResolvedValue([]);
+    mocks.prisma.telematicsIntegration.findUnique.mockResolvedValue({
+      enabled: true,
+      lastSuccessAt: new Date('2026-11-17T08:00:00Z'),
+      lastErrorCode: null,
+    });
+    mocks.prisma.fineIntegration.findUnique.mockResolvedValue({
+      enabled: true,
+      lastSuccessAt: null,
+      lastErrorCode: null,
+    });
+    mocks.prisma.telegramGroupBinding.findUnique.mockResolvedValue({ id: 'binding-1' });
+    mocks.prisma.telegramIdentity.count.mockResolvedValue(3);
+    mocks.prisma.avitoDialogue.findFirst.mockResolvedValue({ id: 'dialogue-1' });
+    mocks.readAvitoControl.mockResolvedValue({
+      enabled: true,
+      enabledAt: '2026-11-17T08:00:00Z',
+      updatedAt: '2026-11-17T08:00:00Z',
+    });
+  });
+
+  it('returns ten safe module cards for the current company', async () => {
+    const cards = await getCompanyModuleCards();
+
+    expect(cards).toHaveLength(10);
+    expect(cards?.find((card) => card.key === 'AVITO')?.status).toBe('ENABLED');
+    expect(cards?.find((card) => card.key === 'GLONASSSOFT')?.lastSuccessAt).toBe(
+      '2026-11-17T08:00:00.000Z',
+    );
+    expect(JSON.stringify(cards)).not.toMatch(/tokenEncrypted|passwordEncrypted|usernameEncrypted/);
+    expect(mocks.prisma.companyModuleSetting.findMany).toHaveBeenCalledWith({
+      where: { companyId: 'company-1' },
+      select: { key: true, enabled: true, lastSuccessAt: true, lastErrorCode: true },
+    });
+  });
+
+  it('marks an integration without a connection as not connected', async () => {
+    mocks.prisma.telematicsIntegration.findUnique.mockResolvedValue(null);
+
+    const cards = await getCompanyModuleCards();
+    const telematics = cards?.find((card) => card.key === 'GLONASSSOFT');
+
+    expect(telematics).toMatchObject({ status: 'NOT_CONNECTED', canToggle: false });
+  });
+});

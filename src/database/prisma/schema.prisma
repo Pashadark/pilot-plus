@@ -635,8 +635,25 @@ model Company {
   ownerLedgerEntries        OwnerLedgerEntry[]
   depositLedgerEntries      DepositLedgerEntry[]
   regionalGeofences         RentalRegionalGeofence[]
+  moduleSettings            CompanyModuleSetting[]
   createdAt                 DateTime                     @default(now())
   updatedAt                 DateTime                     @updatedAt
+}
+
+model CompanyModuleSetting {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  key           String    @db.VarChar(64)
+  enabled       Boolean
+  lastRunAt     DateTime? @db.Timestamptz(3)
+  lastSuccessAt DateTime? @db.Timestamptz(3)
+  lastErrorCode String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([companyId, key])
+  @@index([companyId, enabled])
 }
 
 model Lead {

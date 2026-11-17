@@ -19,14 +19,14 @@ import {
 } from 'react-icons/fi';
 
 import { Avatar, Badge, Button, Card, PageHeader } from '@/shared/ui';
+import { CompanyModuleGrid } from '@/modules/company-automation/components/CompanyModuleGrid';
+import type { CompanyModuleCardData } from '@/modules/company-automation/types';
 
 import { AvatarEditor } from './AvatarEditor';
 import { BannerEditor } from './BannerEditor';
 import { ProfileForms } from './ProfileForms';
 import type { ProfileViewModel } from './profile-model';
 import { SessionManager } from './SessionManager';
-import { AvitoControlCard } from './AvitoControlCard';
-import type { AvitoControl } from '@/modules/leads/avito/control';
 
 type ProfileTab = 'overview' | 'data' | 'company' | 'security' | 'automation';
 
@@ -159,10 +159,10 @@ function Overview({ profile }: { profile: ProfileViewModel }) {
 
 export function ProfileWorkspace({
   profile,
-  avito,
+  automationModules,
 }: {
   profile: ProfileViewModel;
-  avito?: AvitoControl | null;
+  automationModules?: CompanyModuleCardData[] | null;
 }) {
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
 
@@ -225,34 +225,38 @@ export function ProfileWorkspace({
           aria-label="Разделы профиля"
           className="flex w-full min-w-0 gap-1 overflow-x-auto overscroll-x-contain"
         >
-          {tabs
-            .filter((tab) => tab.id !== 'automation' || avito)
-            .map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`shrink-0 border-b-2 px-4 py-3 text-sm font-semibold transition ${activeTab === tab.id ? 'border-[var(--color-primary)] text-[var(--color-primary)]' : 'border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text)]'}`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`shrink-0 border-b-2 px-4 py-3 text-sm font-semibold transition ${activeTab === tab.id ? 'border-[var(--color-primary)] text-[var(--color-primary)]' : 'border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text)]'}`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
       </div>
 
       <div role="tabpanel" className="min-w-0">
         {activeTab === 'overview' && <Overview profile={profile} />}
-        {avito && (
-          <div hidden={activeTab !== 'automation'} className="max-w-3xl space-y-4">
+        {activeTab === 'automation' && (
+          <div className="space-y-4">
             <div>
               <h2 className="text-lg font-semibold">Автоматизация</h2>
               <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-                Помощники для обработки обращений. Вы решаете, когда они работают.
+                Модули компании. Изменять их состояние может только владелец.
               </p>
             </div>
-            <AvitoControlCard initial={avito} />
+            {automationModules?.length ? (
+              <CompanyModuleGrid initialItems={automationModules} />
+            ) : (
+              <Card className="p-5 text-sm text-[var(--color-text-secondary)]">
+                Настройки автоматизации пока недоступны для этой компании.
+              </Card>
+            )}
           </div>
         )}
         {activeTab === 'data' && <ProfileForms user={profile.user} section="profile" />}

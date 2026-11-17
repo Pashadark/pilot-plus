@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ToastProvider } from '@/shared/providers/ToastProvider';
+import { COMPANY_MODULES } from '@/modules/company-automation/modules';
+import type { CompanyModuleCardData } from '@/modules/company-automation/types';
 
 import { ProfileWorkspace } from './ProfileWorkspace';
 import type { ProfileViewModel } from './profile-model';
@@ -11,6 +13,9 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));
 vi.mock('./avito-actions', () => ({ updateAvitoProfileControl: vi.fn() }));
+vi.mock('@/modules/company-automation/server/actions', () => ({
+  setCompanyModuleAction: vi.fn(),
+}));
 
 const profile: ProfileViewModel = {
   user: {
@@ -80,6 +85,16 @@ const profile: ProfileViewModel = {
   bannerUrl: '/profile/banner?v=1',
 };
 
+const automationModules: CompanyModuleCardData[] = COMPANY_MODULES.map((definition) => ({
+  ...definition,
+  status: definition.key === 'BACKUPS' ? 'NOT_CONNECTED' : 'ENABLED',
+  enabled: definition.key !== 'BACKUPS',
+  canToggle: definition.key !== 'BACKUPS',
+  lastSuccessAt: null,
+  error: null,
+  connectionHref: null,
+}));
+
 function renderProfile() {
   return render(
     <ToastProvider>
@@ -100,19 +115,16 @@ describe('ProfileWorkspace', () => {
     expect(tabs.className).toContain('w-full');
     expect(screen.getByText(profile.user.email).className).not.toContain('truncate');
   });
-  it('keeps the bot control inside the Automation tab only', () => {
+  it('keeps company module controls inside the Automation tab only', () => {
     render(
       <ToastProvider>
-        <ProfileWorkspace
-          profile={profile}
-          avito={{ enabled: false, enabledAt: null, updatedAt: null }}
-        />
+        <ProfileWorkspace profile={profile} automationModules={automationModules} />
       </ToastProvider>,
     );
-    expect(screen.queryByRole('switch', { name: 'Автоответчик Авито' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Опасное вождение' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Автоматизация' }));
-    expect(screen.getByRole('switch', { name: 'Автоответчик Авито' })).toBeTruthy();
-    expect(screen.getByText('Что делает бот')).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Опасное вождение' })).toBeTruthy();
+    expect(screen.getAllByRole('article')).toHaveLength(10);
   });
 
   it('shows company, account status and role in the profile overview', () => {

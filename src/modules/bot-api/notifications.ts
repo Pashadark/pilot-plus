@@ -15,6 +15,7 @@ import {
 } from '@/modules/vehicles/fuel-level';
 import { OFFLINE_AFTER_MS } from '@/modules/vehicles/gps-status';
 import { decryptField } from '@/services/security/field-encryption';
+import { isNotificationAllowedByCompanyModules } from '@/modules/company-automation/server/notification-policy';
 
 import { BotApiError } from './auth';
 import {
@@ -2217,6 +2218,19 @@ export async function claimNotificationJobs(
           },
         });
         if (job) {
+          const moduleAllowed = await isNotificationAllowedByCompanyModules(job.companyId, job, tx);
+          if (!moduleAllowed) {
+            await tx.botNotificationJob.updateMany({
+              where: { id: job.id, claimToken: job.claimToken, status: 'PROCESSING' },
+              data: {
+                status: 'CANCELLED',
+                claimToken: null,
+                leaseExpiresAt: null,
+                lastErrorCode: 'COMPANY_MODULE_DISABLED',
+              },
+            });
+            continue;
+          }
           const binding = job.identity
             ? null
             : await tx.telegramGroupBinding.findUnique({
