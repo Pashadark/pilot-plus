@@ -20,6 +20,9 @@ export type CompanyModuleCardData = {
   title: string;
   description: string;
   icon: CompanyModuleIcon;
+  version: string;
+  author: 'Pashadark';
+  availableVersion?: string;
   status: CompanyModuleStatus;
   canToggle: boolean;
   enabled: boolean;

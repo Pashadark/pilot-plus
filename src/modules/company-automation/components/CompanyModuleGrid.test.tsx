@@ -50,6 +50,40 @@ describe('CompanyModuleGrid', () => {
     expect(screen.getByRole('img', { name: 'Геозоны' })).toBeTruthy();
   });
 
+  it('places the status beside the title and shows version metadata', () => {
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    const title = screen.getByRole('heading', { name: 'Опасное вождение' });
+    expect(title.parentElement?.textContent).toContain('Включено');
+    expect(screen.getAllByText('Версия 1.0.0')).toHaveLength(10);
+    expect(screen.getAllByText('Pashadark')).toHaveLength(10);
+    expect(screen.getAllByText('Актуальная версия')).toHaveLength(9);
+  });
+
+  it('shows a safe test update action only for Avito', () => {
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    const update = screen.getByRole('button', { name: 'Обновить Авито до версии 1.1.0' });
+    expect(screen.getAllByRole('button', { name: /Обновить .* до версии/ })).toHaveLength(1);
+
+    fireEvent.click(update);
+
+    expect(screen.getByRole('status').textContent).toContain(
+      'Тестовый режим — обновление ещё не устанавливается',
+    );
+  });
+
+  it('explains what the Avito and geofence modules do', () => {
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    expect(
+      screen.getByText(/Принимает новые обращения по аренде, уточняет автомобиль и даты/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Сравнивает GPS-точки с разрешённой территорией аренды/),
+    ).toBeTruthy();
+  });
+
   it('renders a switch only for controllable modules', () => {
     render(<CompanyModuleGrid initialItems={moduleFixtures} />);
 
