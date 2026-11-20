@@ -26,6 +26,11 @@ def client_routers() -> tuple[Router, ...]:
     )
 
 
+def client_notification_workers() -> tuple[tuple[str, str], ...]:
+    """The client bot must never consume staff-group notification jobs."""
+    return (("supa-client-bot", "CLIENT"),)
+
+
 async def main() -> None:
     settings = ClientSettings()
     bot = Bot(token=settings.client_telegram_bot_token.get_secret_value())
@@ -43,29 +48,23 @@ async def main() -> None:
         timeout=settings.request_timeout_seconds,
     )
     stop_event = asyncio.Event()
-    client_worker = asyncio.create_task(
-        notification_worker(
-            bot,
-            api,
-            stop_event,
-            worker_id="supa-client-bot",
-            audience="CLIENT",
+    notification_workers = [
+        asyncio.create_task(
+            notification_worker(
+                bot,
+                api,
+                stop_event,
+                worker_id=worker_id,
+                audience=audience,
+            )
         )
-    )
-    staff_worker = asyncio.create_task(
-        notification_worker(
-            bot,
-            api,
-            stop_event,
-            worker_id="supa-staff-bot",
-            audience="STAFF",
-        )
-    )
+        for worker_id, audience in client_notification_workers()
+    ]
     try:
         await dispatcher.start_polling(bot, pilot_api=api)
     finally:
         stop_event.set()
-        await asyncio.gather(client_worker, staff_worker)
+        await asyncio.gather(*notification_workers)
         await api.close()
         await storage.close()
         await bot.session.close()
