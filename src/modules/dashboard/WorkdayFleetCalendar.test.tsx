@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import type { ComponentPropsWithoutRef } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('next/link', () => ({
+  default: ({ prefetch, ...props }: ComponentPropsWithoutRef<'a'> & { prefetch?: boolean }) => (
+    <a {...props} data-prefetch={String(prefetch)} />
+  ),
+}));
 import { WorkdayFleetCalendar } from './WorkdayFleetCalendar';
 import type { DashboardFleetVehicle } from './overview-types';
 afterEach(cleanup);
@@ -25,8 +32,11 @@ const fleet: DashboardFleetVehicle[] = [
 describe('WorkdayFleetCalendar', () => {
   it('keeps real rental links and changes periods without inventing bookings', () => {
     render(<WorkdayFleetCalendar fleet={fleet} selected="2026-10-08" />);
-    expect(screen.getByRole('link', { name: 'Иванов Иван' }).getAttribute('href')).toBe(
-      '/rentals/rental-1',
+    const rentalLink = screen.getByRole('link', { name: 'Иванов Иван' });
+    expect(rentalLink.getAttribute('href')).toBe('/rentals/rental-1');
+    expect(rentalLink.getAttribute('data-prefetch')).toBe('false');
+    expect(screen.getByRole('link', { name: /Skoda Octavia/u }).getAttribute('data-prefetch')).toBe(
+      'false',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Следующий период занятости' }));
     expect(screen.queryByRole('link', { name: 'Иванов Иван' })).toBeNull();

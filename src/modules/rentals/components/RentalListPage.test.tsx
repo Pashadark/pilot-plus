@@ -2,12 +2,19 @@
 
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ComponentPropsWithoutRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const showToast = vi.fn();
 
 vi.mock('@/shared/providers/ToastProvider', () => ({
   useToast: () => ({ showToast }),
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ prefetch, ...props }: ComponentPropsWithoutRef<'a'> & { prefetch?: boolean }) => (
+    <a {...props} data-prefetch={String(prefetch)} />
+  ),
 }));
 
 import { RentalListPage } from './RentalListPage';
@@ -130,9 +137,12 @@ describe('RentalListPage', () => {
     expect(screen.getAllByRole('link', { name: 'Филатов Илья' })[0].getAttribute('href')).toBe(
       '/clients/client-active',
     );
-    expect(screen.getAllByRole('link', { name: 'Kia Rio' })[0].getAttribute('href')).toBe(
-      '/vehicles/vehicle-active',
-    );
+    const vehicleLink = screen.getAllByRole('link', { name: 'Kia Rio' })[0];
+    expect(vehicleLink.getAttribute('href')).toBe('/vehicles/vehicle-active');
+    expect(vehicleLink.getAttribute('data-prefetch')).toBe('false');
+    expect(
+      screen.getAllByRole('link', { name: 'ME-2026-0014' })[0].getAttribute('data-prefetch'),
+    ).toBe('false');
     expect(screen.getAllByRole('link', { name: 'Р604АО997' })[0].getAttribute('href')).toBe(
       '/vehicles/vehicle-active',
     );

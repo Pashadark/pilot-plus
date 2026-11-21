@@ -94,12 +94,14 @@ function CompactActiveActions({
     >
       <Link
         href={`/rentals/${row.id}?action=extend#rental-actions`}
+        prefetch={false}
         className={`inline-flex items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-primary)] bg-[var(--color-surface)] font-semibold text-[var(--color-primary)] transition-colors hover:bg-[var(--color-primary-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${size}`}
       >
         Продлить
       </Link>
       <Link
         href={`/rentals/${row.id}?action=return#rental-actions`}
+        prefetch={false}
         className={`inline-flex items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-primary)] font-semibold text-[var(--color-text-inverse)] transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${size}`}
       >
         Завершить
@@ -384,12 +386,14 @@ export function RentalListPage({
                       <td className="px-4 py-3">
                         <Link
                           href={`/rentals/${row.id}`}
+                          prefetch={false}
                           className="block truncate font-bold text-[var(--color-primary)] hover:underline"
                         >
                           {row.contractNumber ?? 'Черновик'}
                         </Link>
                         <Link
                           href={`/clients/${row.clientId}`}
+                          prefetch={false}
                           className="mt-1 block truncate text-[13px] font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)]"
                         >
                           {row.clientLabel}
@@ -410,12 +414,14 @@ export function RentalListPage({
                       <td className="px-4 py-3">
                         <Link
                           href={`/vehicles/${row.vehicleId}`}
+                          prefetch={false}
                           className="block leading-5 font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)]"
                         >
                           {row.vehicleName}
                         </Link>
                         <Link
                           href={`/vehicles/${row.vehicleId}`}
+                          prefetch={false}
                           className="mt-1 block truncate text-xs font-medium text-[var(--color-text-secondary)]"
                         >
                           {row.registrationNumber}
@@ -468,6 +474,7 @@ export function RentalListPage({
                           ) : (
                             <Link
                               href={actionHref(row)}
+                              prefetch={false}
                               className="font-semibold text-[var(--color-primary)] hover:underline"
                             >
                               {actionLabels[row.primaryAction]}
@@ -517,6 +524,7 @@ export function RentalListPage({
                     <div className="min-w-0">
                       <Link
                         href={`/rentals/${row.id}`}
+                        prefetch={false}
                         className="font-bold text-[var(--color-primary)]"
                       >
                         {row.contractNumber ?? 'Черновик'}
@@ -528,6 +536,7 @@ export function RentalListPage({
                       ) : null}
                       <Link
                         href={`/clients/${row.clientId}`}
+                        prefetch={false}
                         className="mt-1 block truncate font-semibold"
                       >
                         {row.clientLabel}
@@ -541,6 +550,7 @@ export function RentalListPage({
                   </div>
                   <Link
                     href={`/vehicles/${row.vehicleId}`}
+                    prefetch={false}
                     className="mt-3 block truncate text-sm font-medium"
                   >
                     {row.vehicleName} · {row.registrationNumber}
@@ -568,6 +578,7 @@ export function RentalListPage({
                     ) : (
                       <Link
                         href={actionHref(row)}
+                        prefetch={false}
                         className="min-h-11 content-center rounded-lg border border-[var(--color-primary)] px-4 font-semibold text-[var(--color-primary)]"
                       >
                         {actionLabels[row.primaryAction]}

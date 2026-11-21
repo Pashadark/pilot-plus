@@ -82,7 +82,11 @@ export function WorkdayFleetCalendar({
                 className="workday-calendar-row"
                 style={{ gridTemplateColumns: '210px minmax(0,1fr)' }}
               >
-                <Link href={`/vehicles/${v.id}`} className="workday-calendar-car">
+                <Link
+                  href={`/vehicles/${v.id}`}
+                  prefetch={false}
+                  className="workday-calendar-car"
+                >
                   {v.image && (
                     <Image
                       src={v.image.localPath}
@@ -117,6 +121,7 @@ export function WorkdayFleetCalendar({
                       <Link
                         key={r.id}
                         href={`/rentals/${r.id}`}
+                        prefetch={false}
                         title={`${v.name}: ${r.clientName}`}
                         className="workday-rental-bar"
                         data-active={r.status === 'ACTIVE'}
