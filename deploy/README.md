@@ -9,7 +9,7 @@ Docker itself, the operating system, or the VPS.
 Install as root:
 
 ```bash
-install -d -o root -g pilot-plus -m 0770 /run/supapro-control
+install -d -o root -g root -m 0755 /run/supapro-control
 install -o root -g root -m 0644 deploy/supapro-control.tmpfiles.conf /etc/tmpfiles.d/supapro-control.conf
 systemd-tmpfiles --create /etc/tmpfiles.d/supapro-control.conf
 install -o root -g root -m 0750 deploy/supapro-restart-services.sh /usr/local/sbin/supapro-restart-services
@@ -21,9 +21,11 @@ systemctl enable --now supapro-control-restart.path
 ```
 
 Set `SUPAPRO_CONTROL_DIR=/run/supapro-control` in `/etc/pilot-plus.env`, then restart the
-active web slot once during the release. The directory is recreated on every boot by the
-release/install procedure with `root:pilot-plus` ownership and mode `0770`. Status files
-are written as `root:pilot-plus` with mode `0640`.
+active web slot once during the release. `systemd-tmpfiles` recreates separate directories
+on every boot. Only `requests` is writable by `pilot-plus`; `status` is read-only for the
+web process, while locks, quarantine, and cooldown state remain root-only. Atomic temporary
+files are created in the unwatched `staging` directory. Status files are written as
+`root:pilot-plus` with mode `0640`, and processed requests are removed.
 
 Before enabling, validate the fixed allowlist:
 

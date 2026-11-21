@@ -1,11 +1,11 @@
 import 'server-only';
 
-import { getMonitorSnapshot } from './monitor-server';
-import type { MonitorSnapshot, MonitorState } from './monitor-model';
+import { getMonitorCard } from './monitor-server';
+import type { MonitorCard, MonitorState } from './monitor-model';
 import type { ActiveCheckResult, ActiveCheckState, SystemCheckKey } from './active-check-types';
 
 interface ActiveCheckDependencies {
-  loadSnapshot: () => Promise<MonitorSnapshot>;
+  loadCard: (key: SystemCheckKey) => Promise<MonitorCard | null>;
   now: () => Date;
   monotonic: () => number;
   timeoutMs: number;
@@ -38,6 +38,7 @@ async function withTimeout<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
 
 export function createActiveSystemCheckRunner(dependencies: ActiveCheckDependencies) {
   const recent = new Map<string, { expiresAt: number; result: ActiveCheckResult }>();
+  const inFlight = new Map<string, Promise<ActiveCheckResult>>();
 
   return async function runActiveSystemCheck(
     key: SystemCheckKey,
@@ -47,42 +48,50 @@ export function createActiveSystemCheckRunner(dependencies: ActiveCheckDependenc
     const now = dependencies.now();
     const cached = recent.get(cacheKey);
     if (cached && cached.expiresAt > now.getTime()) return cached.result;
+    const pending = inFlight.get(cacheKey);
+    if (pending) return pending;
 
-    const startedAt = dependencies.monotonic();
-    let result: ActiveCheckResult;
+    const work = (async () => {
+      const startedAt = dependencies.monotonic();
+      let result: ActiveCheckResult;
+      try {
+        const card = await withTimeout(dependencies.loadCard(key), dependencies.timeoutMs);
+        if (!card) throw new Error('ACTIVE_CHECK_CARD_MISSING');
+        result = {
+          key,
+          state: resultState(card.status),
+          checkedAt: now.toISOString(),
+          latencyMs: Math.max(0, Math.round(dependencies.monotonic() - startedAt)),
+          message: card.message,
+          errorCode:
+            card.status === 'unknown'
+              ? `${key.replaceAll('-', '_').toUpperCase()}_UNCONFIRMED`
+              : null,
+        };
+      } catch {
+        result = {
+          key,
+          state: 'unavailable',
+          checkedAt: now.toISOString(),
+          latencyMs: Math.max(0, Math.round(dependencies.monotonic() - startedAt)),
+          message: 'Не удалось подтвердить работу компонента.',
+          errorCode: errorCode(key),
+        };
+      }
+      recent.set(cacheKey, { expiresAt: now.getTime() + dependencies.cooldownMs, result });
+      return result;
+    })();
+    inFlight.set(cacheKey, work);
     try {
-      const snapshot = await withTimeout(dependencies.loadSnapshot(), dependencies.timeoutMs);
-      const card = snapshot.cards.find((item) => item.key === key);
-      if (!card) throw new Error('ACTIVE_CHECK_CARD_MISSING');
-      result = {
-        key,
-        state: resultState(card.status),
-        checkedAt: now.toISOString(),
-        latencyMs: Math.max(0, Math.round(dependencies.monotonic() - startedAt)),
-        message: card.message,
-        errorCode:
-          card.status === 'unknown'
-            ? `${key.replaceAll('-', '_').toUpperCase()}_UNCONFIRMED`
-            : null,
-      };
-    } catch {
-      result = {
-        key,
-        state: 'unavailable',
-        checkedAt: now.toISOString(),
-        latencyMs: Math.max(0, Math.round(dependencies.monotonic() - startedAt)),
-        message: 'Не удалось подтвердить работу компонента.',
-        errorCode: errorCode(key),
-      };
+      return await work;
+    } finally {
+      inFlight.delete(cacheKey);
     }
-
-    recent.set(cacheKey, { expiresAt: now.getTime() + dependencies.cooldownMs, result });
-    return result;
   };
 }
 
 export const runActiveSystemCheck = createActiveSystemCheckRunner({
-  loadSnapshot: getMonitorSnapshot,
+  loadCard: getMonitorCard,
   now: () => new Date(),
   monotonic: () => performance.now(),
   timeoutMs: 8_000,

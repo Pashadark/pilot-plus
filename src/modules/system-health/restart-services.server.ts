@@ -46,8 +46,9 @@ function validRoot(root: string) {
 function paths(root: string, requestId: string) {
   const safeRoot = validRoot(root);
   return {
-    request: path.join(safeRoot, `${requestId}.request.json`),
-    status: path.join(safeRoot, `${requestId}.status.json`),
+    request: path.join(safeRoot, 'requests', `${requestId}.request.json`),
+    temporary: path.join(safeRoot, 'staging', `${requestId}.request.json.tmp`),
+    status: path.join(safeRoot, 'status', `${requestId}.status.json`),
   };
 }
 
@@ -80,18 +81,12 @@ export function createServiceRestartController(dependencies: RestartControllerDe
 
       const requestId = dependencies.createRequestId();
       if (!requestIdPattern.test(requestId)) throw new Error('RESTART_REQUEST_ID_INVALID');
+      cooldownUntil = now.getTime() + cooldownMs;
       const filePaths = paths(dependencies.root, requestId);
-      const temporary = `${filePaths.request}.tmp`;
+      const temporary = filePaths.temporary;
       const requestedAt = now.toISOString();
       const body = JSON.stringify({ requestId, requestedAt, actorUserId: input.actor.id });
 
-      await dependencies.writeFile(temporary, body, {
-        encoding: 'utf8',
-        mode: 0o600,
-        flag: 'wx',
-      });
-      await dependencies.rename(temporary, filePaths.request);
-      cooldownUntil = now.getTime() + cooldownMs;
       await dependencies.audit({
         actor: input.actor,
         action: 'UPDATE',
@@ -100,6 +95,12 @@ export function createServiceRestartController(dependencies: RestartControllerDe
         entityLabel: 'Supa Pro services restart',
         changes: { operation: 'restart-supapro-services', status: 'accepted' },
       });
+      await dependencies.writeFile(temporary, body, {
+        encoding: 'utf8',
+        mode: 0o600,
+        flag: 'wx',
+      });
+      await dependencies.rename(temporary, filePaths.request);
 
       return {
         requestId,
@@ -113,42 +114,42 @@ export function createServiceRestartController(dependencies: RestartControllerDe
     async read(requestId: string): Promise<ServiceRestartStatus | null> {
       if (!requestIdPattern.test(requestId)) return null;
       const filePaths = paths(dependencies.root, requestId);
-      let requestRaw: string;
-      try {
-        requestRaw = await dependencies.readFile(filePaths.request, 'utf8');
-      } catch (error) {
-        if (isMissing(error)) return null;
-        return null;
-      }
-      const request = parseObject(requestRaw);
-      if (
-        !request ||
-        request.requestId !== requestId ||
-        typeof request.requestedAt !== 'string' ||
-        !Number.isFinite(Date.parse(request.requestedAt))
-      ) {
-        return null;
-      }
-
-      let statusRaw: string;
+      let statusRaw: string | null = null;
       try {
         statusRaw = await dependencies.readFile(filePaths.status, 'utf8');
       } catch (error) {
-        if (isMissing(error)) {
+        if (!isMissing(error)) {
           return {
             requestId,
-            state: 'accepted',
-            requestedAt: request.requestedAt,
-            updatedAt: request.requestedAt,
-            errorCode: null,
+            state: 'failed',
+            requestedAt: dependencies.now().toISOString(),
+            updatedAt: dependencies.now().toISOString(),
+            errorCode: 'RESTART_STATUS_UNAVAILABLE',
           };
+        }
+      }
+      if (statusRaw === null) {
+        let requestRaw: string;
+        try {
+          requestRaw = await dependencies.readFile(filePaths.request, 'utf8');
+        } catch {
+          return null;
+        }
+        const request = parseObject(requestRaw);
+        if (
+          !request ||
+          request.requestId !== requestId ||
+          typeof request.requestedAt !== 'string' ||
+          !Number.isFinite(Date.parse(request.requestedAt))
+        ) {
+          return null;
         }
         return {
           requestId,
-          state: 'failed',
+          state: 'accepted',
           requestedAt: request.requestedAt,
-          updatedAt: dependencies.now().toISOString(),
-          errorCode: 'RESTART_STATUS_UNAVAILABLE',
+          updatedAt: request.requestedAt,
+          errorCode: null,
         };
       }
 
@@ -157,13 +158,15 @@ export function createServiceRestartController(dependencies: RestartControllerDe
         !status ||
         typeof status.state !== 'string' ||
         !states.has(status.state) ||
+        typeof status.requestedAt !== 'string' ||
+        !Number.isFinite(Date.parse(status.requestedAt)) ||
         typeof status.updatedAt !== 'string' ||
         !Number.isFinite(Date.parse(status.updatedAt))
       ) {
         return {
           requestId,
           state: 'failed',
-          requestedAt: request.requestedAt,
+          requestedAt: dependencies.now().toISOString(),
           updatedAt: dependencies.now().toISOString(),
           errorCode: 'RESTART_STATUS_INVALID',
         };
@@ -173,7 +176,7 @@ export function createServiceRestartController(dependencies: RestartControllerDe
         return {
           requestId,
           state: 'failed',
-          requestedAt: request.requestedAt,
+          requestedAt: status.requestedAt,
           updatedAt: status.updatedAt,
           errorCode: 'RESTART_STATUS_STALE',
         };
@@ -190,7 +193,7 @@ export function createServiceRestartController(dependencies: RestartControllerDe
       return {
         requestId,
         state: status.state as ServiceRestartState,
-        requestedAt: request.requestedAt,
+        requestedAt: status.requestedAt,
         updatedAt: status.updatedAt,
         errorCode: safeErrorCode,
       };

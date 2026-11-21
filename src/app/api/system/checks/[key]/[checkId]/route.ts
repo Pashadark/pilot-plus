@@ -22,9 +22,16 @@ export async function GET(
     return Response.json({ error: 'CHECK_NOT_FOUND' }, { status: 404, headers: noStore });
   }
 
-  const result = await getStaffTelegramCheck(checkId, { id: user.id, email: user.email });
-  if (!result) {
-    return Response.json({ error: 'CHECK_NOT_FOUND' }, { status: 404, headers: noStore });
+  try {
+    const result = await getStaffTelegramCheck(checkId, { id: user.id, email: user.email });
+    if (!result) {
+      return Response.json({ error: 'CHECK_NOT_FOUND' }, { status: 404, headers: noStore });
+    }
+    return Response.json(result, { headers: noStore });
+  } catch {
+    return Response.json(
+      { error: 'SYSTEM_CHECK_STATUS_FAILED' },
+      { status: 503, headers: noStore },
+    );
   }
-  return Response.json(result, { headers: noStore });
 }

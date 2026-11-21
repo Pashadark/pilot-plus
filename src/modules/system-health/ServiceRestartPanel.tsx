@@ -21,7 +21,7 @@ async function parseStatus(response: Response): Promise<ServiceRestartStatus> {
   return (await response.json()) as ServiceRestartStatus;
 }
 
-export function ServiceRestartPanel() {
+export function ServiceRestartPanel({ onRecovered }: { onRecovered?: () => void | Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [confirmation, setConfirmation] = useState('');
   const [status, setStatus] = useState<ServiceRestartStatus | null>(null);
@@ -29,12 +29,12 @@ export function ServiceRestartPanel() {
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    alive.current = true;
+    return () => {
       alive.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const requestRestart = async () => {
     if (confirmation !== 'ПЕРЕЗАПУСТИТЬ' || busy) return;
@@ -58,11 +58,32 @@ export function ServiceRestartPanel() {
       ) {
         await new Promise((resolve) => window.setTimeout(resolve, 3_000));
         if (!alive.current) return;
-        next = await parseStatus(
-          await fetch(`/api/system/restart-services/${next.requestId}`, { cache: 'no-store' }),
-        );
+        try {
+          next = await parseStatus(
+            await fetch(`/api/system/restart-services/${next.requestId}`, { cache: 'no-store' }),
+          );
+        } catch {
+          continue;
+        }
         if (!alive.current) return;
         setStatus(next);
+      }
+      if (next.state !== 'healthy' && next.state !== 'failed') {
+        throw new Error('RESTART_STATUS_TIMEOUT');
+      }
+      if (next.state === 'healthy') {
+        let monitorConfirmed = false;
+        for (let attempt = 0; attempt < 10 && !monitorConfirmed; attempt += 1) {
+          try {
+            const response = await fetch('/api/system/monitor', { cache: 'no-store' });
+            monitorConfirmed = response.ok;
+          } catch {
+            monitorConfirmed = false;
+          }
+          if (!monitorConfirmed) await new Promise((resolve) => window.setTimeout(resolve, 1_000));
+        }
+        if (!monitorConfirmed) throw new Error('MONITOR_RECOVERY_UNCONFIRMED');
+        await onRecovered?.();
       }
     } catch {
       if (alive.current) setError('Не удалось запустить безопасный перезапуск сервисов.');

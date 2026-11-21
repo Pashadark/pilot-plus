@@ -2,7 +2,7 @@
 Description=Watch for guarded Supa Pro service restart requests
 
 [Path]
-PathChanged=/run/supapro-control
+DirectoryNotEmpty=/run/supapro-control/requests
 Unit=supapro-control-restart.service
 
 [Install]

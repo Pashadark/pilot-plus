@@ -3,13 +3,14 @@ import { cpus, totalmem, uptime } from 'node:os';
 import { readFile, statfs } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { getSystemHealth } from './get-system-health';
-import { getOperationalHealth } from './get-operational-health';
+import { getSystemHealth, getSystemHealthService } from './get-system-health';
+import { getOperationalHealth, getOperationalHealthItem } from './get-operational-health';
 import { resourceUsage, type MonitorCard, type MonitorSnapshot } from './monitor-model';
 import { getAvitoProfileControl } from '@/modules/profile/avito-actions';
 import { remoteMonitorCards } from './remote-monitor';
 import { readTimewebSnapshotFile } from './timeweb-monitor-storage';
 import { timewebSnapshotToCard } from './timeweb-monitor-card';
+import type { SystemCheckKey } from './active-check-types';
 
 const run = promisify(execFile);
 const gb = (bytes: number) =>
@@ -101,6 +102,81 @@ async function avitoCard(): Promise<MonitorCard> {
   };
 }
 
+function serviceToCard(item: Awaited<ReturnType<typeof getSystemHealth>>[number]): MonitorCard {
+  return {
+    key: item.key,
+    label: item.label,
+    status: item.status === 'unconfigured' ? 'unknown' : item.status,
+    checkedAt: item.checkedAt,
+    message: item.key === 'postgresql' ? item.message : `${item.message} Проверка TCP-подключения.`,
+    metrics: [
+      {
+        label: 'Время проверки',
+        value: item.status === 'healthy' ? `${item.latencyMs} мс` : 'Нет данных',
+      },
+    ],
+  };
+}
+
+function operationToCard(
+  item: Awaited<ReturnType<typeof getOperationalHealth>>[number],
+): MonitorCard {
+  if (item.key === 'telegram') {
+    return {
+      key: item.key,
+      label: 'Очередь Telegram',
+      status:
+        item.status === 'healthy' || item.status === 'unconfigured' ? 'unknown' : item.status,
+      checkedAt: item.checkedAt,
+      message: `${item.message} Состояние процесса показано отдельно. Ошибки очереди могут относиться к прошлым отправкам.`,
+      metrics: item.metrics,
+    };
+  }
+  return {
+    key: item.key,
+    label: item.label,
+    status: item.status === 'unconfigured' ? 'unknown' : item.status,
+    checkedAt: item.checkedAt,
+    message: item.message,
+    metrics: [
+      ...item.metrics,
+      {
+        label: 'Последний успех',
+        value: item.lastSuccessAt
+          ? new Date(item.lastSuccessAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })
+          : 'Нет данных',
+      },
+    ],
+  };
+}
+
+export async function getMonitorCard(key: SystemCheckKey): Promise<MonitorCard | null> {
+  if (key === 'host') return serverCard();
+  if (key === 'timeweb') {
+    return readTimewebSnapshotFile(
+      process.env.TIMEWEB_MONITOR_SNAPSHOT_PATH?.trim() ||
+        '/opt/pilot-plus/shared/timeweb-monitor.json',
+    ).then((snapshot) => timewebSnapshotToCard(snapshot));
+  }
+  if (key === 'avito') return avitoCard();
+  if (key === 'bot-host' || key === 'bot-process') {
+    const remote = await readFile('/var/lib/pilot-plus-monitor/bot.json', 'utf8')
+      .then((value) => JSON.parse(value) as unknown)
+      .catch(() => null);
+    return remoteMonitorCards(remote).find((card) => card.key === key) ?? null;
+  }
+  if (['api', 'postgresql', 'redis', 'mqtt', 'clamav'].includes(key)) {
+    const item = await getSystemHealthService(
+      key as 'api' | 'postgresql' | 'redis' | 'mqtt' | 'clamav',
+    );
+    return serviceToCard(item);
+  }
+  const item = await getOperationalHealthItem(
+    key as 'glonasssoft' | 'rental-documents' | 'return-media' | 'client-documents' | 'telegram',
+  );
+  return operationToCard(item);
+}
+
 export async function getMonitorSnapshot(): Promise<MonitorSnapshot> {
   const [host, timeweb, avito, services, operations, remote] = await Promise.all([
     serverCard(),
@@ -122,58 +198,12 @@ export async function getMonitorSnapshot(): Promise<MonitorSnapshot> {
       host,
       timeweb,
       ...remoteMonitorCards(remote),
-      ...operations
-        .filter((item) => item.key === 'telegram')
-        .map((item): MonitorCard => ({
-          key: item.key,
-          label: 'Очередь Telegram',
-          status:
-            item.status === 'healthy'
-              ? 'unknown'
-              : item.status === 'unconfigured'
-                ? 'unknown'
-                : item.status,
-          checkedAt: item.checkedAt,
-          message: `${item.message} Состояние процесса показано отдельно. Ошибки очереди могут относиться к прошлым отправкам.`,
-          metrics: item.metrics,
-        })),
+      ...operations.filter((item) => item.key === 'telegram').map(operationToCard),
       avito,
-      ...operations
-        .filter((item) => item.key !== 'telegram')
-        .map((item): MonitorCard => ({
-          key: item.key,
-          label: item.label,
-          status: item.status === 'unconfigured' ? 'unknown' : item.status,
-          checkedAt: item.checkedAt,
-          message: item.message,
-          metrics: [
-            ...item.metrics,
-            {
-              label: 'Последний успех',
-              value: item.lastSuccessAt
-                ? new Date(item.lastSuccessAt).toLocaleString('ru-RU', {
-                    timeZone: 'Europe/Moscow',
-                  })
-                : 'Нет данных',
-            },
-          ],
-        })),
+      ...operations.filter((item) => item.key !== 'telegram').map(operationToCard),
       ...services
         .filter((item) => item.key !== 'api')
-        .map((item): MonitorCard => ({
-          key: item.key,
-          label: item.label,
-          status: item.status === 'unconfigured' ? 'unknown' : item.status,
-          checkedAt: item.checkedAt,
-          message:
-            item.key === 'postgresql' ? item.message : `${item.message} Проверка TCP-подключения.`,
-          metrics: [
-            {
-              label: 'Время проверки',
-              value: item.status === 'healthy' ? `${item.latencyMs} мс` : 'Нет данных',
-            },
-          ],
-        })),
+        .map(serviceToCard),
     ],
   };
 }

@@ -120,7 +120,7 @@ export function MonitorDashboard() {
           подтверждена.
         </p>
       )}
-      <ServiceRestartPanel />
+      <ServiceRestartPanel onRecovered={refresh} />
       <div className="flex flex-wrap gap-2" aria-label="Фильтр состояния">
         {(['all', 'healthy', 'degraded', 'unavailable', 'unknown'] as const).map((value) => (
           <button

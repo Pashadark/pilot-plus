@@ -30,9 +30,16 @@ export async function POST(
     return Response.json({ error: 'CHECK_NOT_FOUND' }, { status: 404, headers: noStore });
   }
 
-  const result =
-    key === 'bot-process'
-      ? await startStaffTelegramCheck({ id: user.id, email: user.email })
-      : await runActiveSystemCheck(key, user.id);
-  return Response.json(result, { headers: noStore });
+  try {
+    const result =
+      key === 'bot-process'
+        ? await startStaffTelegramCheck({ id: user.id, email: user.email })
+        : await runActiveSystemCheck(key, user.id);
+    return Response.json(result, { headers: noStore });
+  } catch {
+    return Response.json(
+      { error: 'SYSTEM_CHECK_FAILED' },
+      { status: 503, headers: noStore },
+    );
+  }
 }

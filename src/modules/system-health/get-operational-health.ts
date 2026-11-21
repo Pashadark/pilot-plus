@@ -275,3 +275,144 @@ export const getOperationalHealth = createOperationalHealthLoader(
   loadOperationalSnapshot,
   () => new Date(),
 );
+
+export async function getOperationalHealthItem(
+  key: OperationalHealthItem['key'],
+): Promise<OperationalHealthItem> {
+  const now = new Date();
+  if (key === 'glonasssoft') {
+    const [aggregate, latest, linkedVehicles] = await Promise.all([
+      prisma.telematicsIntegration.aggregate({
+        where: { provider: 'GLONASSSOFT', enabled: true },
+        _count: true,
+        _max: { lastAttemptAt: true, lastSuccessAt: true },
+      }),
+      prisma.telematicsIntegration.findFirst({
+        where: { provider: 'GLONASSSOFT', enabled: true },
+        orderBy: { updatedAt: 'desc' },
+        select: { lastErrorCode: true },
+      }),
+      prisma.telematicsVehicleLink.count({ where: { provider: 'GLONASSSOFT' } }),
+    ]);
+    const heartbeat = assessHeartbeat({
+      configured: aggregate._count > 0,
+      lastAttemptAt: aggregate._max.lastAttemptAt,
+      lastSuccessAt: aggregate._max.lastSuccessAt,
+      lastErrorCode: latest?.lastErrorCode ?? null,
+      now,
+    });
+    return {
+      key,
+      label: 'GLONASSSoft',
+      description: 'Свежие координаты и состояние связанных автомобилей.',
+      ...heartbeat,
+      checkedAt: now.toISOString(),
+      lastAttemptAt: aggregate._max.lastAttemptAt?.toISOString() ?? null,
+      lastSuccessAt: aggregate._max.lastSuccessAt?.toISOString() ?? null,
+      errorCode: latest?.lastErrorCode ?? null,
+      metrics: [
+        { label: 'Интеграции', value: String(aggregate._count) },
+        { label: 'Автомобили', value: String(linkedVehicles) },
+      ],
+    };
+  }
+
+  if (key === 'rental-documents') {
+    const [pending, failed, oldest, missingPdf, libreOfficeAvailable] = await Promise.all([
+      prisma.rentalDocumentGeneration.count({
+        where: { status: { in: ['PENDING', 'PROMOTED', 'CLEANING'] } },
+      }),
+      prisma.rentalDocumentGeneration.count({ where: { status: 'ERROR' } }),
+      prisma.rentalDocumentGeneration.findFirst({
+        where: { status: { in: ['PENDING', 'PROMOTED', 'CLEANING'] } },
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true },
+      }),
+      prisma.rental.count({
+        where: {
+          status: { in: ['CONFIRMED', 'ACTIVE'] },
+          documentVersions: { none: { format: 'PDF' } },
+        },
+      }),
+      isLibreOfficeAvailable(),
+    ]);
+    return rentalDocumentsItem(
+      {
+        pending,
+        failed,
+        oldestPendingAt: oldest?.createdAt ?? null,
+        missingPdf,
+        libreOfficeAvailable,
+      },
+      now,
+    );
+  }
+
+  if (key === 'return-media') {
+    const [pending, failed, oldest] = await Promise.all([
+      prisma.rentalOperationMedia.count({
+        where: { status: { in: ['PENDING', 'SCANNING', 'CLEANING'] } },
+      }),
+      prisma.rentalOperationMedia.count({
+        where: { status: { in: ['ERROR', 'BLOCKED'] } },
+      }),
+      prisma.rentalOperationMedia.findFirst({
+        where: { status: { in: ['PENDING', 'SCANNING', 'CLEANING'] } },
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true },
+      }),
+    ]);
+    return queueItem(
+      key,
+      'Фото выдачи и возврата',
+      'Проверка и сохранение материалов осмотра автомобиля.',
+      { pending, failed, oldestPendingAt: oldest?.createdAt ?? null },
+      now,
+    );
+  }
+
+  if (key === 'client-documents') {
+    const [pending, failed, oldest] = await Promise.all([
+      prisma.clientDocument.count({
+        where: { archivedAt: null, status: { in: ['UPLOADING', 'PENDING'] } },
+      }),
+      prisma.clientDocument.count({
+        where: { archivedAt: null, status: { in: ['ERROR', 'BLOCKED'] } },
+      }),
+      prisma.clientDocument.findFirst({
+        where: { archivedAt: null, status: { in: ['UPLOADING', 'PENDING'] } },
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true },
+      }),
+    ]);
+    return queueItem(
+      key,
+      'Документы клиентов',
+      'Антивирусная проверка загруженных документов.',
+      { pending, failed, oldestPendingAt: oldest?.createdAt ?? null },
+      now,
+    );
+  }
+
+  const [pending, failed, oldest] = await Promise.all([
+    prisma.botNotificationJob.count({ where: { status: { in: ['PENDING', 'PROCESSING'] } } }),
+    prisma.botNotificationJob.count({
+      where: {
+        status: 'ERROR',
+        OR: [{ lastErrorCode: null }, { lastErrorCode: { not: 'SUPERSEDED_BY_CURRENT_REPORT' } }],
+      },
+    }),
+    prisma.botNotificationJob.findFirst({
+      where: { status: { in: ['PENDING', 'PROCESSING'] } },
+      orderBy: { createdAt: 'asc' },
+      select: { createdAt: true },
+    }),
+  ]);
+  return queueItem(
+    key,
+    'Telegram-уведомления',
+    'Очередь сообщений сотрудникам и клиентам.',
+    { pending, failed, oldestPendingAt: oldest?.createdAt ?? null },
+    now,
+  );
+}

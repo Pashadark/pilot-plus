@@ -9,9 +9,8 @@ function dependencies() {
     now: vi.fn(() => new Date('2026-11-21T09:00:00.000Z')),
     createCheckId: vi.fn(() => 'check-1'),
     findBindings: vi.fn(),
-    createJob: vi.fn(),
+    enqueue: vi.fn(),
     findJob: vi.fn(),
-    audit: vi.fn(),
   };
 }
 
@@ -36,7 +35,7 @@ describe('staff Telegram system check', () => {
       state: 'unavailable',
       errorCode,
     });
-    expect(deps.createJob).not.toHaveBeenCalled();
+    expect(deps.enqueue).not.toHaveBeenCalled();
   });
 
   it('enqueues an exact safe message with a unique event key', async () => {
@@ -44,7 +43,7 @@ describe('staff Telegram system check', () => {
     deps.findBindings.mockResolvedValue([
       { companyId: 'company-1', telegramChatId: '-1001' },
     ]);
-    deps.createJob.mockResolvedValue({ id: 'job-1' });
+    deps.enqueue.mockResolvedValue({ id: 'job-1', created: true });
     const service = createTelegramSystemCheckService(deps);
 
     await expect(service.start(actor)).resolves.toMatchObject({
@@ -52,24 +51,43 @@ describe('staff Telegram system check', () => {
       delivery: { status: 'pending' },
       errorCode: null,
     });
-    expect(deps.createJob).toHaveBeenCalledWith({
-      companyId: 'company-1',
-      chatId: 'staff:company-1',
-      template: 'SYSTEM_BILLING_ALERT',
-      eventKey: 'system-check:telegram:check-1',
-      payload: {
-        message:
-          '✅ СУПА ПРО | Тест системы\n\nРабочий бот принимает и доставляет уведомления.',
+    expect(deps.enqueue).toHaveBeenCalledWith(
+      {
+        companyId: 'company-1',
+        chatId: 'staff:company-1',
+        template: 'SYSTEM_BILLING_ALERT',
+        eventKey: 'system-check:telegram:check-1',
+        payload: {
+          message:
+            '✅ СУПА ПРО | Тест системы\n\nРабочий бот принимает и доставляет уведомления.',
+        },
+        availableAt: new Date('2026-11-21T09:00:00.000Z'),
       },
-      availableAt: new Date('2026-11-21T09:00:00.000Z'),
-    });
-    expect(deps.audit).toHaveBeenCalledWith(
       expect.objectContaining({
         actor,
         companyId: 'company-1',
         changes: { check: 'telegram', status: 'pending' },
       }),
     );
+    expect(deps.createCheckId).toHaveBeenCalledWith({
+      companyId: 'company-1',
+      bucket: Math.floor(new Date('2026-11-21T09:00:00.000Z').getTime() / 30_000),
+    });
+  });
+
+  it('uses the same bucket id so concurrent database transactions cannot duplicate delivery', async () => {
+    const deps = dependencies();
+    deps.findBindings.mockResolvedValue([
+      { companyId: 'company-1', telegramChatId: '-1001' },
+    ]);
+    deps.enqueue.mockResolvedValue({ id: 'job-1', created: false });
+    const service = createTelegramSystemCheckService(deps);
+
+    await expect(service.start(actor)).resolves.toMatchObject({
+      checkId: 'check-1',
+      delivery: { status: 'pending' },
+    });
+    expect(deps.enqueue).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -100,9 +118,21 @@ describe('staff Telegram system check', () => {
     });
     expect(JSON.stringify(result)).not.toContain('must-not-leak');
     expect(JSON.stringify(result)).not.toContain('raw-provider-error');
+    expect(deps.enqueue).not.toHaveBeenCalled();
   });
 
-  it('returns not found when the check does not belong to the current staff group', async () => {
+  it('returns not found for an unknown check', async () => {
+    const deps = dependencies();
+    deps.findBindings.mockResolvedValue([
+      { companyId: 'company-1', telegramChatId: '-1001' },
+    ]);
+    deps.findJob.mockResolvedValue(null);
+    const service = createTelegramSystemCheckService(deps);
+
+    await expect(service.get('check-1', actor)).resolves.toBeNull();
+  });
+
+  it('returns not found for a check from another company', async () => {
     const deps = dependencies();
     deps.findBindings.mockResolvedValue([
       { companyId: 'company-1', telegramChatId: '-1001' },

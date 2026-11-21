@@ -42,12 +42,12 @@ export function SystemCheckControl({ checkKey }: { checkKey: SystemCheckKey }) {
   const [running, setRunning] = useState(false);
   const alive = useRef(true);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    alive.current = true;
+    return () => {
       alive.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const run = async () => {
     if (running) return;
@@ -66,7 +66,7 @@ export function SystemCheckControl({ checkKey }: { checkKey: SystemCheckKey }) {
 
       for (
         let attempt = 0;
-        next.checkId && next.delivery?.status === 'pending' && attempt < 40;
+        next.checkId && next.delivery?.status === 'pending' && attempt < 13;
         attempt += 1
       ) {
         await new Promise((resolve) => window.setTimeout(resolve, 1_500));
@@ -78,6 +78,15 @@ export function SystemCheckControl({ checkKey }: { checkKey: SystemCheckKey }) {
         );
         if (!alive.current) return;
         setResult(next);
+      }
+      if (next.delivery?.status === 'pending' && alive.current) {
+        setResult({
+          ...next,
+          state: 'unavailable',
+          message: 'Бот не подтвердил доставку за 20 секунд.',
+          errorCode: 'TELEGRAM_DELIVERY_TIMEOUT',
+          delivery: { status: 'error' },
+        });
       }
     } catch {
       if (alive.current) {

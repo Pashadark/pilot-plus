@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 
 import { prisma } from '@/database/prisma/client';
 import { writeAuditLog } from '@/modules/admin/audit/write-audit-log';
@@ -16,16 +16,19 @@ type JobStatus = 'PENDING' | 'PROCESSING' | 'SENT' | 'ERROR' | 'CANCELLED';
 
 interface TelegramSystemCheckDependencies {
   now(): Date;
-  createCheckId(): string;
+  createCheckId(input: { companyId: string; bucket: number }): string;
   findBindings(): Promise<Binding[]>;
-  createJob(input: {
-    companyId: string;
-    chatId: string;
-    template: 'SYSTEM_BILLING_ALERT';
-    eventKey: string;
-    payload: { message: string };
-    availableAt: Date;
-  }): Promise<{ id: string }>;
+  enqueue(
+    input: {
+      companyId: string;
+      chatId: string;
+      template: 'SYSTEM_BILLING_ALERT';
+      eventKey: string;
+      payload: { message: string };
+      availableAt: Date;
+    },
+    audit: Parameters<typeof writeAuditLog>[0],
+  ): Promise<{ id: string; created: boolean }>;
   findJob(eventKey: string): Promise<{
     companyId: string;
     status: JobStatus;
@@ -33,7 +36,6 @@ interface TelegramSystemCheckDependencies {
     claimToken?: string | null;
     payload?: unknown;
   } | null>;
-  audit(input: Parameters<typeof writeAuditLog>[0]): Promise<void>;
 }
 
 function failed(now: Date, errorCode: string, message: string): ActiveCheckResult {
@@ -71,13 +73,6 @@ function normalizeDelivery(status: JobStatus) {
 export function createTelegramSystemCheckService(
   dependencies: TelegramSystemCheckDependencies,
 ) {
-  const auditedTerminalChecks = new Set<string>();
-
-  async function currentBinding() {
-    const bindings = await dependencies.findBindings();
-    return bindings.length === 1 ? bindings[0] : null;
-  }
-
   return {
     async start(actor: Actor): Promise<ActiveCheckResult> {
       const now = dependencies.now();
@@ -98,16 +93,11 @@ export function createTelegramSystemCheckService(
       }
 
       const binding = bindings[0];
-      const checkId = dependencies.createCheckId();
-      await dependencies.createJob({
+      const checkId = dependencies.createCheckId({
         companyId: binding.companyId,
-        chatId: `staff:${binding.companyId}`,
-        template: 'SYSTEM_BILLING_ALERT',
-        eventKey: `system-check:telegram:${checkId}`,
-        payload: { message: testMessage },
-        availableAt: now,
+        bucket: Math.floor(now.getTime() / 30_000),
       });
-      await dependencies.audit({
+      const audit = {
         actor,
         companyId: binding.companyId,
         action: 'SCAN',
@@ -115,7 +105,18 @@ export function createTelegramSystemCheckService(
         entityId: checkId,
         entityLabel: 'Telegram staff bot check',
         changes: { check: 'telegram', status: 'pending' },
-      });
+      } as const;
+      await dependencies.enqueue(
+        {
+          companyId: binding.companyId,
+          chatId: `staff:${binding.companyId}`,
+          template: 'SYSTEM_BILLING_ALERT',
+          eventKey: `system-check:telegram:${checkId}`,
+          payload: { message: testMessage },
+          availableAt: now,
+        },
+        audit,
+      );
 
       return {
         key: 'bot-process',
@@ -131,11 +132,11 @@ export function createTelegramSystemCheckService(
 
     async get(checkId: string, actor: Actor): Promise<ActiveCheckResult | null> {
       const now = dependencies.now();
-      const [binding, job] = await Promise.all([
-        currentBinding(),
+      const [bindings, job] = await Promise.all([
+        dependencies.findBindings(),
         dependencies.findJob(`system-check:telegram:${checkId}`),
       ]);
-      if (!binding || !job || job.companyId !== binding.companyId) return null;
+      if (bindings.length !== 1 || !job || job.companyId !== bindings[0].companyId) return null;
 
       const normalized = normalizeDelivery(job.status);
       const result: ActiveCheckResult = {
@@ -154,43 +155,48 @@ export function createTelegramSystemCheckService(
         delivery: normalized.delivery,
       };
 
-      if (normalized.delivery.status !== 'pending' && !auditedTerminalChecks.has(checkId)) {
-        await dependencies.audit({
-          actor,
-          companyId: binding.companyId,
-          action: 'SCAN',
-          entityType: 'SYSTEM',
-          entityId: checkId,
-          entityLabel: 'Telegram staff bot check',
-          changes: { check: 'telegram', status: normalized.delivery.status },
-        });
-        auditedTerminalChecks.add(checkId);
-      }
+      void actor;
       return result;
     },
   };
 }
 
+const configuredCompanyId =
+  process.env.SYSTEM_HEALTH_COMPANY_ID?.trim() || process.env.TIMEWEB_ALERT_COMPANY_ID?.trim();
+
 const telegramSystemCheck = createTelegramSystemCheckService({
   now: () => new Date(),
-  createCheckId: randomUUID,
+  createCheckId: ({ companyId, bucket }) => {
+    const bytes = createHash('sha256').update(`${companyId}:${bucket}`).digest('hex').slice(0, 32);
+    return `${bytes.slice(0, 8)}-${bytes.slice(8, 12)}-4${bytes.slice(13, 16)}-a${bytes.slice(17, 20)}-${bytes.slice(20)}`;
+  },
   findBindings: () =>
     prisma.telegramGroupBinding.findMany({
+      ...(configuredCompanyId ? { where: { companyId: configuredCompanyId } } : {}),
       take: 2,
       orderBy: { createdAt: 'asc' },
       select: { companyId: true, telegramChatId: true },
     }),
-  createJob: (input) =>
-    prisma.botNotificationJob.create({
-      data: input,
-      select: { id: true },
+  enqueue: (input, audit) =>
+    prisma.$transaction(async (transaction) => {
+      await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.eventKey}))`;
+      const existing = await transaction.botNotificationJob.findUnique({
+        where: { eventKey: input.eventKey },
+        select: { id: true },
+      });
+      if (existing) return { ...existing, created: false };
+      const job = await transaction.botNotificationJob.create({
+        data: input,
+        select: { id: true },
+      });
+      await writeAuditLog(audit, transaction);
+      return { ...job, created: true };
     }),
   findJob: (eventKey) =>
     prisma.botNotificationJob.findUnique({
       where: { eventKey },
       select: { companyId: true, status: true },
     }),
-  audit: writeAuditLog,
 });
 
 export const startStaffTelegramCheck = telegramSystemCheck.start;

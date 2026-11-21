@@ -16,4 +16,4 @@ ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictAddressFamilies=AF_UNIX
 ReadOnlyPaths=/opt/pilot-plus/shared/active-web-slot
-ReadWritePaths=/run/supapro-control
+ReadWritePaths=/run/supapro-control/status /run/supapro-control/internal /run/supapro-control/requests /run/supapro-control/quarantine /run/supapro-deploy.lock

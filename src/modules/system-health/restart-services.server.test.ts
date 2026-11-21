@@ -55,6 +55,9 @@ describe('Supa Pro service restart controller', () => {
         changes: { operation: 'restart-supapro-services', status: 'accepted' },
       }),
     );
+    expect(deps.audit.mock.invocationCallOrder[0]).toBeLessThan(
+      deps.writeFile.mock.invocationCallOrder[0],
+    );
   });
 
   it('enforces a global 60-second cooldown', async () => {
@@ -77,14 +80,14 @@ describe('Supa Pro service restart controller', () => {
   it('returns accepted while a valid request has no status file', async () => {
     const deps = dependencies();
     deps.readFile
+      .mockRejectedValueOnce(Object.assign(new Error('missing'), { code: 'ENOENT' }))
       .mockResolvedValueOnce(
         JSON.stringify({
           requestId: '6f8cb540-f7ac-4e1e-a44d-69b9f256bb0d',
           requestedAt: '2026-11-21T09:00:00.000Z',
           actorUserId: 'admin-1',
         }),
-      )
-      .mockRejectedValueOnce(Object.assign(new Error('missing'), { code: 'ENOENT' }));
+      );
     const controller = createServiceRestartController(deps);
 
     await expect(
@@ -97,21 +100,14 @@ describe('Supa Pro service restart controller', () => {
     [
       JSON.stringify({
         state: 'healthy',
+        requestedAt: '2026-11-21T08:39:00.000Z',
         updatedAt: '2026-11-21T08:40:00.000Z',
       }),
       'RESTART_STATUS_STALE',
     ],
   ])('turns malformed or stale status into a safe failure', async (status, errorCode) => {
     const deps = dependencies();
-    deps.readFile
-      .mockResolvedValueOnce(
-        JSON.stringify({
-          requestId: '6f8cb540-f7ac-4e1e-a44d-69b9f256bb0d',
-          requestedAt: '2026-11-21T08:39:00.000Z',
-          actorUserId: 'admin-1',
-        }),
-      )
-      .mockResolvedValueOnce(status);
+    deps.readFile.mockResolvedValueOnce(status);
     const controller = createServiceRestartController(deps);
 
     await expect(

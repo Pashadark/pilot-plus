@@ -19,13 +19,10 @@ describe('active system checks', () => {
   });
 
   it('returns a normalized result for a live monitor card', async () => {
-    const loadSnapshot = vi.fn().mockResolvedValue({
-      checkedAt: card.checkedAt,
-      cards: [card],
-    });
+    const loadCard = vi.fn().mockResolvedValue(card);
     let monotonic = 10;
     const run = createActiveSystemCheckRunner({
-      loadSnapshot,
+      loadCard,
       now: () => new Date('2026-11-21T09:00:01.000Z'),
       monotonic: () => (monotonic += 7),
       timeoutMs: 100,
@@ -44,7 +41,7 @@ describe('active system checks', () => {
 
   it('does not expose a raw adapter error', async () => {
     const run = createActiveSystemCheckRunner({
-      loadSnapshot: vi.fn().mockRejectedValue(new Error('secret-token-value')),
+      loadCard: vi.fn().mockRejectedValue(new Error('secret-token-value')),
       now: () => new Date('2026-11-21T09:00:01.000Z'),
       monotonic: () => 10,
       timeoutMs: 100,
@@ -60,12 +57,9 @@ describe('active system checks', () => {
   });
 
   it('reuses a recent result for the same user and card', async () => {
-    const loadSnapshot = vi.fn().mockResolvedValue({
-      checkedAt: card.checkedAt,
-      cards: [card],
-    });
+    const loadCard = vi.fn().mockResolvedValue(card);
     const run = createActiveSystemCheckRunner({
-      loadSnapshot,
+      loadCard,
       now: () => new Date('2026-11-21T09:00:01.000Z'),
       monotonic: () => 10,
       timeoutMs: 100,
@@ -76,6 +70,29 @@ describe('active system checks', () => {
     const second = await run('postgresql', 'user-1');
 
     expect(second).toEqual(first);
-    expect(loadSnapshot).toHaveBeenCalledTimes(1);
+    expect(loadCard).toHaveBeenCalledTimes(1);
+  });
+
+  it('deduplicates concurrent checks for the same user and component', async () => {
+    let resolveCard!: (value: typeof card) => void;
+    const loadCard = vi.fn(
+      () =>
+        new Promise<typeof card>((resolve) => {
+          resolveCard = resolve;
+        }),
+    );
+    const run = createActiveSystemCheckRunner({
+      loadCard,
+      now: () => new Date('2026-11-21T09:00:01.000Z'),
+      monotonic: () => 10,
+      timeoutMs: 100,
+      cooldownMs: 30_000,
+    });
+
+    const first = run('postgresql', 'user-1');
+    const second = run('postgresql', 'user-1');
+    resolveCard(card);
+    await expect(Promise.all([first, second])).resolves.toHaveLength(2);
+    expect(loadCard).toHaveBeenCalledTimes(1);
   });
 });

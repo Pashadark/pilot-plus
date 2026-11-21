@@ -200,3 +200,44 @@ export const getSystemHealth = createSystemHealthChecker({
   checkTcp: checkTcpService,
   environment: process.env,
 });
+
+const serviceLabels: Record<ServiceHealth['key'], string> = {
+  api: 'API СУПА ПРО',
+  postgresql: 'PostgreSQL',
+  redis: 'Redis',
+  mqtt: 'MQTT',
+  clamav: 'ClamAV',
+};
+
+export async function getSystemHealthService(key: ServiceHealth['key']): Promise<ServiceHealth> {
+  const startedAt = Date.now();
+  const runProbe = async (): Promise<ServiceHealthStatus> => {
+    if (key === 'api') return checkApplication();
+    if (key === 'postgresql') return checkPostgresql();
+    const config = serviceConfig(process.env, key);
+    if (!config.host || !config.port) return fallbackStatus('unconfigured', startedAt);
+    return checkTcpService(config);
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeoutStatus =
+      key === 'postgresql' && !process.env.DATABASE_URL
+        ? 'unconfigured'
+        : ['redis', 'mqtt', 'clamav'].includes(key) &&
+            !serviceConfig(process.env, key as 'redis' | 'mqtt' | 'clamav').host
+          ? 'unconfigured'
+          : 'unavailable';
+    const status = await Promise.race([
+      runProbe().catch(() => fallbackStatus(timeoutStatus, startedAt)),
+      new Promise<ServiceHealthStatus>((resolve) => {
+        timer = setTimeout(
+          () => resolve(fallbackStatus(timeoutStatus, startedAt)),
+          SERVICE_TIMEOUT_MS,
+        );
+      }),
+    ]);
+    return present(key, serviceLabels[key], status);
+  } finally {
+    clearTimeout(timer);
+  }
+}
