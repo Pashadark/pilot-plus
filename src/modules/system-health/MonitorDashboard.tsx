@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FiServer, FiActivity, FiRefreshCw, FiLock, FiClock } from 'react-icons/fi';
 import type { MonitorSnapshot, MonitorState } from './monitor-model';
+import { isSystemCheckKey } from './active-check-types';
+import { ServiceRestartPanel } from './ServiceRestartPanel';
+import { SystemCheckControl } from './SystemCheckControl';
 
 const labels: Record<MonitorState, string> = {
   healthy: 'Работает',
@@ -117,6 +120,7 @@ export function MonitorDashboard() {
           подтверждена.
         </p>
       )}
+      <ServiceRestartPanel />
       <div className="flex flex-wrap gap-2" aria-label="Фильтр состояния">
         {(['all', 'healthy', 'degraded', 'unavailable', 'unknown'] as const).map((value) => (
           <button
@@ -200,6 +204,7 @@ export function MonitorDashboard() {
               <p className="mx-5 mb-4 rounded-xl bg-[var(--color-elevated)] p-3 text-sm leading-5 text-[var(--color-text-secondary)]">
                 {card.message}
               </p>
+              {isSystemCheckKey(card.key) && <SystemCheckControl checkKey={card.key} />}
               <footer className="mt-auto flex items-center gap-2 border-t px-5 py-3 text-xs text-[var(--color-text-secondary)]">
                 <FiClock />
                 Проверено {time(card.checkedAt)}

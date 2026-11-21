@@ -24,7 +24,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/opt/pilot-plus/releases /opt/pilot-plus/shared /opt/pilot-plus/slots
+ReadWritePaths=/opt/pilot-plus/releases /opt/pilot-plus/shared /opt/pilot-plus/slots /run/supapro-control
 
 [Install]
 WantedBy=multi-user.target

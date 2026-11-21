@@ -1,0 +1,19 @@
+[Unit]
+Description=Process allowlisted Supa Pro service restart requests
+After=docker.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/local/sbin/supapro-restart-services
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX
+ReadOnlyPaths=/opt/pilot-plus/shared/active-web-slot
+ReadWritePaths=/run/supapro-control

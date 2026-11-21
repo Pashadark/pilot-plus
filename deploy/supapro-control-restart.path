@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for guarded Supa Pro service restart requests
+
+[Path]
+PathChanged=/run/supapro-control
+Unit=supapro-control-restart.service
+
+[Install]
+WantedBy=multi-user.target
