@@ -8,22 +8,20 @@ it('возвращает только активные реальные маши
       id: 'vehicle-1',
       model: 'Kia K5',
       registrationNumber: 'В342НР797',
-      positions: [
-        {
-          latitude: '55.751244',
-          longitude: '37.618423',
-          speedKph: 42,
-          heading: 127,
-          fuelLevelPercent: '68.5',
-          recordedAt: new Date('2026-08-20T12:00:00.000Z'),
-        },
-      ],
     },
   ]);
+  const findFirstPosition = vi.fn().mockResolvedValue({
+    latitude: '55.751244',
+    longitude: '37.618423',
+    speedKph: 42,
+    heading: 127,
+    fuelLevelPercent: '68.5',
+    recordedAt: new Date('2026-08-20T12:00:00.000Z'),
+  });
 
   const result = await listOnlineMapVehicles(
     { id: 'user-1', role: 'ADMIN' } as never,
-    { vehicle: { findMany } } as never,
+    { vehicle: { findMany }, vehiclePosition: { findFirst: findFirstPosition } } as never,
     new Date('2026-08-20T12:02:00.000Z'),
   );
 
@@ -36,9 +34,11 @@ it('возвращает только активные реальные маши
       },
     }),
   );
-  expect(findMany.mock.calls[0]?.[0].select.positions).toEqual(
+  expect(findMany.mock.calls[0]?.[0].select.positions).toBeUndefined();
+  expect(findFirstPosition).toHaveBeenCalledWith(
     expect.objectContaining({
-      where: { provider: 'GLONASSSOFT' },
+      where: { vehicleId: 'vehicle-1', provider: 'GLONASSSOFT' },
+      orderBy: { recordedAt: 'desc' },
       select: expect.objectContaining({ address: true, heading: true }),
     }),
   );

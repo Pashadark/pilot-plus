@@ -15,6 +15,20 @@ interface OnlineMapRepository {
   vehicle: {
     findMany(args: unknown): Promise<unknown[]>;
   };
+  vehiclePosition?: {
+    findFirst(args: unknown): Promise<unknown | null>;
+  };
+}
+
+interface OnlineMapPositionRow {
+  latitude: unknown;
+  longitude: unknown;
+  speedKph: number | null;
+  heading: number | null;
+  odometerKm?: unknown | null;
+  fuelLevelPercent: unknown | null;
+  address: string | null;
+  recordedAt: Date;
 }
 
 interface OnlineMapRow {
@@ -25,16 +39,7 @@ interface OnlineMapRow {
   includedMileageKm?: number | null;
   company?: { members: Array<{ role: CompanyRole }> };
   images?: Array<{ localPath: string; alt: string }>;
-  positions: Array<{
-    latitude: unknown;
-    longitude: unknown;
-    speedKph: number | null;
-    heading: number | null;
-    odometerKm?: unknown | null;
-    fuelLevelPercent: unknown | null;
-    address: string | null;
-    recordedAt: Date;
-  }>;
+  positions: OnlineMapPositionRow[];
   trips?: Array<{ distanceKm: unknown | null }>;
   maintenanceRecords?: Array<{
     odometerKm: unknown | null;
@@ -110,6 +115,17 @@ export async function listOnlineMapVehicles(
   now = new Date(),
 ): Promise<OnlineMapVehicle[]> {
   const dayRange = moscowDayRange(now);
+  const positionRepository = repository.vehiclePosition;
+  const positionSelect = {
+    latitude: true,
+    longitude: true,
+    speedKph: true,
+    heading: true,
+    odometerKm: true,
+    fuelLevelPercent: true,
+    address: true,
+    recordedAt: true,
+  } as const;
   const rows = (await repository.vehicle.findMany({
     where: {
       archivedAt: null,
@@ -137,21 +153,16 @@ export async function listOnlineMapVehicles(
         orderBy: [{ isPrimary: 'desc' }, { position: 'asc' }],
         take: 1,
       },
-      positions: {
-        where: { provider: 'GLONASSSOFT' },
-        select: {
-          latitude: true,
-          longitude: true,
-          speedKph: true,
-          heading: true,
-          odometerKm: true,
-          fuelLevelPercent: true,
-          address: true,
-          recordedAt: true,
-        },
-        orderBy: { recordedAt: 'desc' },
-        take: 1,
-      },
+      ...(positionRepository
+        ? {}
+        : {
+            positions: {
+              where: { provider: 'GLONASSSOFT' },
+              select: positionSelect,
+              orderBy: { recordedAt: 'desc' },
+              take: 1,
+            },
+          }),
       trips: {
         where: { startedAt: { gte: dayRange.from, lt: dayRange.to } },
         select: { distanceKm: true },
@@ -195,6 +206,28 @@ export async function listOnlineMapVehicles(
     },
     orderBy: [{ model: 'asc' }, { registrationNumberNormalized: 'asc' }],
   })) as OnlineMapRow[];
+
+  // A nested `take: 1` relation query can aggregate the million-row positions table
+  // before limiting it. Fetch one indexed position per vehicle in small batches instead.
+  if (positionRepository) {
+    const batchSize = 6;
+    for (let index = 0; index < rows.length; index += batchSize) {
+      const batch = rows.slice(index, index + batchSize);
+      const positions = await Promise.all(
+        batch.map((vehicle) =>
+          positionRepository.findFirst({
+            where: { vehicleId: vehicle.id, provider: 'GLONASSSOFT' },
+            select: positionSelect,
+            orderBy: { recordedAt: 'desc' },
+          }),
+        ),
+      );
+      batch.forEach((vehicle, batchIndex) => {
+        const position = positions[batchIndex] as OnlineMapPositionRow | null | undefined;
+        vehicle.positions = position ? [position] : [];
+      });
+    }
+  }
 
   return rows.map((vehicle): OnlineMapVehicle => {
     const position = vehicle.positions[0];
