@@ -8,7 +8,6 @@ export async function syncDueCompanyFines(
   database = prisma,
   sync: (companyId: string) => Promise<unknown> = syncCompanyFines,
 ) {
-  if (now.getUTCSeconds() >= 10) return 0;
   const dueBefore = new Date(now.getTime() - FINE_SYNC_INTERVAL_MS);
   const due = await database.fineIntegration.findMany({
     where: {

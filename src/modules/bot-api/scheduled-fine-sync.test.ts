@@ -45,19 +45,19 @@ describe('scheduled fine sync', () => {
     expect(sync).not.toHaveBeenCalled();
   });
 
-  it('does not query integrations outside the scheduler check window', async () => {
+  it('checks due integrations regardless of the bot polling second', async () => {
     const database = {
       fineIntegration: {
-        findMany: vi.fn(),
-        updateMany: vi.fn(),
+        findMany: vi.fn().mockResolvedValue([{ companyId: 'company-1' }]),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
     };
-    const sync = vi.fn();
+    const sync = vi.fn().mockResolvedValue(undefined);
 
     await expect(
       syncDueCompanyFines(new Date('2026-09-07T09:00:30Z'), database as never, sync),
-    ).resolves.toBe(0);
-    expect(database.fineIntegration.findMany).not.toHaveBeenCalled();
-    expect(sync).not.toHaveBeenCalled();
+    ).resolves.toBe(1);
+    expect(database.fineIntegration.findMany).toHaveBeenCalledOnce();
+    expect(sync).toHaveBeenCalledWith('company-1');
   });
 });
