@@ -74,6 +74,35 @@ describe('active system check route', () => {
     expect(mocks.run).toHaveBeenCalledWith('postgresql', 'admin');
   });
 
+  it('accepts the public same origin when Next.js receives the request behind Nginx', async () => {
+    mocks.readSession.mockResolvedValue({ id: 'admin', role: 'SUPER_ADMIN' });
+    mocks.run.mockResolvedValue({
+      key: 'postgresql',
+      state: 'healthy',
+      checkedAt: '2026-11-21T09:00:00.000Z',
+      latencyMs: 4,
+      message: 'Сервис доступен.',
+      errorCode: null,
+    });
+
+    const response = await POST(
+      new Request('http://127.0.0.1:3001/api/system/checks/postgresql', {
+        method: 'POST',
+        headers: {
+          host: 'supapro.ru',
+          origin: 'https://supapro.ru',
+          'x-forwarded-proto': 'https',
+          'content-type': 'application/json',
+        },
+        body: '{}',
+      }),
+      context('postgresql'),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.run).toHaveBeenCalledWith('postgresql', 'admin');
+  });
+
   it('starts a real staff Telegram delivery check for the bot card', async () => {
     mocks.readSession.mockResolvedValue({
       id: 'admin',

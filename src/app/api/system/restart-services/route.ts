@@ -1,5 +1,6 @@
 import { requestServiceRestart } from '@/modules/system-health/restart-services.server';
 import { canViewMonitor } from '@/modules/system-health/monitor-model';
+import { hasTrustedSameOrigin } from '@/modules/system-health/request-origin';
 import { readSession } from '@/services/auth/session';
 
 const noStore = { 'Cache-Control': 'private, no-store' };
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
     return Response.json({ error: 'JSON_REQUIRED' }, { status: 415, headers: noStore });
   }
-  if (request.headers.get('origin') !== new URL(request.url).origin) {
+  if (!hasTrustedSameOrigin(request)) {
     return Response.json({ error: 'INVALID_ORIGIN' }, { status: 403, headers: noStore });
   }
 

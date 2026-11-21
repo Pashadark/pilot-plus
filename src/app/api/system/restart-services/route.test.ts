@@ -59,6 +59,34 @@ describe('service restart request route', () => {
     });
   });
 
+  it('accepts the public same origin when Next.js receives the request behind Nginx', async () => {
+    const user = { id: 'admin', email: 'admin@supapro.ru', role: 'SUPER_ADMIN' };
+    mocks.readSession.mockResolvedValue(user);
+    mocks.requestRestart.mockResolvedValue({
+      requestId: '6f8cb540-f7ac-4e1e-a44d-69b9f256bb0d',
+      state: 'accepted',
+      requestedAt: '2026-11-21T09:00:00.000Z',
+      updatedAt: '2026-11-21T09:00:00.000Z',
+      errorCode: null,
+    });
+
+    const response = await POST(
+      new Request('http://127.0.0.1:3001/api/system/restart-services', {
+        method: 'POST',
+        headers: {
+          host: 'supapro.ru',
+          origin: 'https://supapro.ru',
+          'x-forwarded-proto': 'https',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ confirmation: 'ПЕРЕЗАПУСТИТЬ' }),
+      }),
+    );
+
+    expect(response.status).toBe(202);
+    expect(mocks.requestRestart).toHaveBeenCalled();
+  });
+
   it('maps the global cooldown to 429', async () => {
     mocks.readSession.mockResolvedValue({
       id: 'admin',
