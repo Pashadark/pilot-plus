@@ -1,5 +1,8 @@
 import { prisma } from '../src/database/prisma/client';
-import { runLiveWorker } from '../src/modules/telematics/glonasssoft/live-worker';
+import {
+  DEFAULT_LIVE_WORKER_INTERVAL_MS,
+  runLiveWorker,
+} from '../src/modules/telematics/glonasssoft/live-worker';
 import { createGlonassSoftClientRegistry } from '../src/modules/telematics/glonasssoft/client-registry';
 import { syncCompanyLatestPositions } from '../src/modules/telematics/glonasssoft/sync-company.server';
 import { publishLivePositionEvent } from '../src/modules/telematics/live-position-events';
@@ -25,7 +28,7 @@ function delay(milliseconds: number, signal: AbortSignal): Promise<void> {
 }
 
 runLiveWorker(
-  { intervalMs: 2_000, signal: controller.signal },
+  { intervalMs: DEFAULT_LIVE_WORKER_INTERVAL_MS, signal: controller.signal },
   {
     listCompanies: () =>
       prisma.telematicsIntegration.findMany({

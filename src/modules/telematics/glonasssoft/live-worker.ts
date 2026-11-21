@@ -1,5 +1,7 @@
 import type { LivePositionEvent } from '../live-position-events';
 
+export const DEFAULT_LIVE_WORKER_INTERVAL_MS = 10_000;
+
 interface LiveWorkerOptions {
   intervalMs: number;
   signal: AbortSignal;
@@ -31,7 +33,6 @@ export async function runLiveWorker(
   const log = dependencies.log ?? console.info;
   const retryAfterByCompany = new Map<string, number>();
   while (!options.signal.aborted) {
-    const startedAt = dependencies.now();
     const companies = await dependencies.listCompanies();
     for (const { companyId } of companies) {
       if (options.signal.aborted) break;
@@ -56,8 +57,7 @@ export async function runLiveWorker(
       }
     }
     if (options.signal.aborted) break;
-    const remaining = Math.max(0, options.intervalMs - (dependencies.now() - startedAt));
-    if (remaining > 0) await dependencies.delay(remaining, options.signal);
+    await dependencies.delay(options.intervalMs, options.signal);
   }
 }
 

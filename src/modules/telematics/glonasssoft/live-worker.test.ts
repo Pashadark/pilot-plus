@@ -1,8 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { providerCooldownMs, runLiveWorker } from './live-worker';
+import {
+  DEFAULT_LIVE_WORKER_INTERVAL_MS,
+  providerCooldownMs,
+  runLiveWorker,
+} from './live-worker';
 
 describe('непрерывный worker GLONASSSoft', () => {
+  it('делает десятисекундную паузу между опросами по умолчанию', () => {
+    expect(DEFAULT_LIVE_WORKER_INTERVAL_MS).toBe(10_000);
+  });
+
   it.each([
     ['RATE_LIMITED', 60_000],
     ['INVALID_REQUEST', 1_800_000],
@@ -45,10 +53,10 @@ describe('непрерывный worker GLONASSSoft', () => {
     expect(delay).not.toHaveBeenCalled();
   });
 
-  it('ждёт остаток двухсекундного такта и не публикует повторы', async () => {
+  it('ждёт полный интервал после завершения цикла и не публикует повторы', async () => {
     const abort = new AbortController();
     const delay = vi.fn(async (milliseconds: number) => {
-      expect(milliseconds).toBe(1_500);
+      expect(milliseconds).toBe(2_000);
       abort.abort();
     });
 
