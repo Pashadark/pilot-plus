@@ -3,22 +3,21 @@ import { describe, expect, it, vi } from 'vitest';
 import { syncDueCompanyFines } from './scheduled-fine-sync';
 
 describe('scheduled fine sync', () => {
-  it('claims integrations not checked for three hours and syncs each company once', async () => {
+  it('claims one due integration per tick so provider syncs cannot exhaust web memory', async () => {
     const database = {
       fineIntegration: {
-        findMany: vi
-          .fn()
-          .mockResolvedValue([{ companyId: 'company-1' }, { companyId: 'company-2' }]),
+        findMany: vi.fn().mockResolvedValue([{ companyId: 'company-1' }]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
     };
     const sync = vi.fn().mockResolvedValue(undefined);
     const now = new Date('2026-09-07T09:00:00Z');
 
-    await expect(syncDueCompanyFines(now, database as never, sync)).resolves.toBe(2);
+    await expect(syncDueCompanyFines(now, database as never, sync)).resolves.toBe(1);
 
     expect(database.fineIntegration.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
+        take: 1,
         where: expect.objectContaining({
           enabled: true,
           OR: expect.arrayContaining([
@@ -28,7 +27,7 @@ describe('scheduled fine sync', () => {
         }),
       }),
     );
-    expect(sync).toHaveBeenCalledTimes(2);
+    expect(sync).toHaveBeenCalledOnce();
   });
 
   it('does not call the provider when another worker already claimed the interval', async () => {

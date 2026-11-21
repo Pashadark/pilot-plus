@@ -17,7 +17,9 @@ export async function syncDueCompanyFines(
     },
     select: { companyId: true },
     orderBy: [{ lastAttemptAt: 'asc' }, { companyId: 'asc' }],
-    take: 20,
+    // Provider synchronization can temporarily hold a sizeable response in memory.
+    // Process one tenant per scheduler tick instead of fanning out inside the web process.
+    take: 1,
   });
   const claimed: string[] = [];
   for (const integration of due) {
@@ -31,6 +33,8 @@ export async function syncDueCompanyFines(
     });
     if (result.count === 1) claimed.push(integration.companyId);
   }
-  await Promise.allSettled(claimed.map((companyId) => sync(companyId)));
+  for (const companyId of claimed) {
+    await Promise.allSettled([sync(companyId)]);
+  }
   return claimed.length;
 }

@@ -83,5 +83,28 @@ describe('POST /api/bot/v1/notifications/claim', () => {
 
     expect(response.status).toBe(200);
     expect(claim).toHaveBeenCalledWith(expect.any(Date), 'supa-client-bot', undefined, 'CLIENT');
+    expect(daily).not.toHaveBeenCalled();
+    expect(leasePayments).not.toHaveBeenCalled();
+    expect(operational).not.toHaveBeenCalled();
+    expect(returns).not.toHaveBeenCalled();
+    expect(fineSync).not.toHaveBeenCalled();
+  });
+
+  it('does not delay notification delivery while a scheduled fine sync is running', async () => {
+    fineSync.mockReturnValueOnce(new Promise(() => undefined));
+
+    const result = await Promise.race([
+      POST(
+        new Request('http://localhost/api/bot/v1/notifications/claim', {
+          method: 'POST',
+          headers: { authorization: 'Bearer service', 'content-type': 'application/json' },
+          body: JSON.stringify({ workerId: 'supa-staff-bot', audience: 'STAFF' }),
+        }),
+      ),
+      new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 50)),
+    ]);
+
+    expect(result).not.toBe('timeout');
+    expect(result).toBeInstanceOf(Response);
   });
 });
