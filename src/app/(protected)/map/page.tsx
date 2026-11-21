@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import { requireAdmin } from '@/modules/auth/dal';
+import { MapResourceHints } from '@/modules/online-map/components/MapResourceHints';
 import { OnlineMapWorkspace } from '@/modules/online-map/components/OnlineMapWorkspace';
 import { listOnlineMapVehicles } from '@/modules/online-map/server/queries';
 import { AppShell } from '@/shared/components/app-shell/AppShell';
@@ -20,6 +21,7 @@ export default async function OnlineMapPage({
 
   return (
     <AppShell breadcrumbs={[{ label: 'СУПА ПРО', href: '/' }, { label: 'Онлайн-карта' }]}>
+      <MapResourceHints />
       <main className="relative -m-4 lg:-m-5">
         <h1 className="sr-only">Онлайн-карта</h1>
         <OnlineMapWorkspace

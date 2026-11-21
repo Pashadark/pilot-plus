@@ -28,7 +28,8 @@ import { VehicleMapPopup } from './VehicleMapPopup';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 const DEFAULT_MAP_CENTER: [number, number] = [37.6176, 55.7558];
-const MAP_LOAD_TIMEOUT_MS = 10_000;
+const PRIMARY_MAP_LOAD_TIMEOUT_MS = 4_000;
+const FALLBACK_MAP_LOAD_TIMEOUT_MS = 6_000;
 const RUSSIAN_MAP_LOCALE = {
   'Map.Title': 'Интерактивная карта автопарка',
   'Marker.Title': 'Маркер автомобиля',
@@ -217,24 +218,24 @@ export function OnlineFleetMap({
 
     let fallbackTimeout: number | null = null;
     const handleLoad = () => {
-      window.clearTimeout(loadTimeout);
+      window.clearTimeout(primaryLoadTimeout);
       if (fallbackTimeout !== null) window.clearTimeout(fallbackTimeout);
       mapReadyRef.current = true;
       setFailedInstanceKey(null);
       map.resize();
     };
     map.once('load', handleLoad);
-    const loadTimeout = window.setTimeout(() => {
+    const primaryLoadTimeout = window.setTimeout(() => {
       if (map.loaded()) return;
       try {
         map.setStyle(getFleetMapFallbackStyle());
         fallbackTimeout = window.setTimeout(() => {
           if (!map.loaded()) setFailedInstanceKey(instanceKey);
-        }, MAP_LOAD_TIMEOUT_MS);
+        }, FALLBACK_MAP_LOAD_TIMEOUT_MS);
       } catch {
         setFailedInstanceKey(instanceKey);
       }
-    }, MAP_LOAD_TIMEOUT_MS);
+    }, PRIMARY_MAP_LOAD_TIMEOUT_MS);
 
     const resizeFrame = window.requestAnimationFrame(() => map.resize());
     const resizeObserver = new ResizeObserver(() => map.resize());
@@ -275,7 +276,7 @@ export function OnlineFleetMap({
 
     return () => {
       window.cancelAnimationFrame(resizeFrame);
-      window.clearTimeout(loadTimeout);
+      window.clearTimeout(primaryLoadTimeout);
       if (fallbackTimeout !== null) window.clearTimeout(fallbackTimeout);
       resizeObserver.disconnect();
       canvas.removeEventListener('pointerdown', activateKeyboardMap);

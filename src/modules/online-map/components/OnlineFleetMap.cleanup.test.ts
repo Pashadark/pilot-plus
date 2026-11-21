@@ -261,6 +261,19 @@ it('откладывает размонтирование вложенных Rea
   expect(source).not.toContain('root.unmount();');
 });
 
+it('ограничивает ожидание основной и резервной подложки разными таймерами', () => {
+  const source = readFileSync(
+    resolve('src/modules/online-map/components/OnlineFleetMap.tsx'),
+    'utf8',
+  );
+
+  expect(source).toContain('const PRIMARY_MAP_LOAD_TIMEOUT_MS = 4_000;');
+  expect(source).toContain('const FALLBACK_MAP_LOAD_TIMEOUT_MS = 6_000;');
+  expect(source).not.toContain('const MAP_LOAD_TIMEOUT_MS = 10_000;');
+  expect(source).toContain('}, PRIMARY_MAP_LOAD_TIMEOUT_MS);');
+  expect(source).toContain('}, FALLBACK_MAP_LOAD_TIMEOUT_MS);');
+});
+
 it('убирает стандартную белую оболочку у подсказок событий маршрута', () => {
   const styles = readFileSync(
     resolve('src/modules/online-map/components/OnlineFleetMap.module.css'),

@@ -13,18 +13,21 @@ vi.mock('@/shared/components/app-shell/AppShell', () => ({
 
 afterEach(cleanup);
 
-it('loading сохраняет геометрию карты, контролов и адаптивной панели', () => {
+it('loading сохраняет геометрию карты и начального списка автомобилей', () => {
   render(<OnlineMapLoading />);
 
   const workspace = screen.getByRole('main', { name: 'Загрузка онлайн-карты' });
   expect(workspace.className).toContain('h-[calc(100dvh-var(--header-height))]');
   expect(workspace.className).toContain('@container');
+  expect(workspace.className).toContain('mapLoadingPattern');
 
-  const panel = screen.getByRole('complementary', {
-    name: 'Загрузка панели выбранного автомобиля',
+  const fleetRail = screen.getByRole('complementary', {
+    name: 'Загрузка списка автомобилей',
   });
-  expect(panel.className).toContain('right-0');
-  expect(panel.className).toContain('@min-[48rem]:w-80');
+  expect(fleetRail.className).toContain('@min-[48rem]:w-[22.5rem]');
+  expect(fleetRail.className).toContain('left-4');
+  expect(screen.queryByLabelText('Загрузка панели выбранного автомобиля')).toBeNull();
+  expect(screen.queryByLabelText('Загружается управление маршрутом')).toBeNull();
 });
 
 it('error объявляет ошибку, не показывает undefined и запускает повтор', async () => {

@@ -54,6 +54,14 @@ describe('Next deployment versioning', () => {
     expect(nginx).toContain('location ~ ^/assets/[A-Za-z0-9._-]+/_next/(.*)$');
     expect(nginx).toContain('rewrite ^/assets/[A-Za-z0-9._-]+/_next/(.*)$ /_next/$1 break;');
     expect(nginx).toContain("sub_filter '.css\"' '.css?dpl=$supapro_asset_version\"';");
+    expect(nginx).toContain('gzip_vary on;');
+    expect(nginx).toContain('gzip_proxied any;');
+    expect(nginx).toContain('gzip_min_length 1024;');
+    expect(nginx).toMatch(/gzip_types[\s\S]*application\/javascript/);
+    expect(nginx).toMatch(/gzip_types[\s\S]*application\/json/);
+    expect(nginx).toMatch(/gzip_types[\s\S]*application\/geo\+json/);
+    expect(nginx).toMatch(/gzip_types[\s\S]*text\/css/);
+    expect(nginx).toMatch(/gzip_types[\s\S]*image\/svg\+xml/);
 
     expect(deploy).toContain('flock -n 9');
     expect(deploy).toContain('Release path must be a real directory, not a symlink');
