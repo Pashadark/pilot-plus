@@ -51,6 +51,12 @@ describe('Next deployment versioning', () => {
     expect(nginx).toContain('include /etc/nginx/snippets/supapro-active-upstream.conf;');
     expect(nginx).toContain('include /etc/nginx/snippets/supapro-active-assets.conf;');
     expect(nginx).toContain('proxy_pass http://supapro_backend;');
+    expect(nginx).toContain(
+      'map "$http_next_router_prefetch:$arg__rsc" $supapro_stale_background_prefetch',
+    );
+    expect(nginx).toContain('"1:5CB68i4pnAekjehf" 1;');
+    expect(nginx).toContain('if ($supapro_stale_background_prefetch)');
+    expect(nginx).toContain('return 444;');
     expect(nginx).toContain('location ~ ^/assets/[A-Za-z0-9._-]+/_next/(.*)$');
     expect(nginx).toContain('rewrite ^/assets/[A-Za-z0-9._-]+/_next/(.*)$ /_next/$1 break;');
     expect(nginx).toContain("sub_filter '.css\"' '.css?dpl=$supapro_asset_version\"';");
