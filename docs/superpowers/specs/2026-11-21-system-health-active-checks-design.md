@@ -106,7 +106,7 @@ type ActiveCheckResult = {
 
 ## Доставка теста Telegram
 
-1. Сервер находит действующую привязку рабочей группы компании.
+1. Сервер находит ровно одну действующую привязку рабочей группы. Если привязок нет, возвращается `STAFF_GROUP_NOT_CONFIGURED`; если их несколько, сообщение не отправляется и возвращается `MULTIPLE_STAFF_GROUPS`, чтобы исключить отправку не той компании.
 2. Создаёт `BotNotificationJob` шаблона `SYSTEM_BILLING_ALERT` с уникальным `eventKey` и `availableAt = now()`.
 3. Сообщение выглядит так:
 
@@ -125,7 +125,7 @@ type ActiveCheckResult = {
 1. После авторизации и аудита API атомарно записывает allowlisted запрос в закрытый spool-каталог `/opt/pilot-plus/shared/control/restart-services/`.
 2. Root-owned systemd path/service замечает запрос и запускает фиксированный root-owned скрипт без пользовательских аргументов.
 3. Скрипт под `flock` определяет активный слот из штатного state-файла и перезапускает только:
-   - `supapro-web@<active>.service`;
+   - `supapro-web@blue.service` или `supapro-web@green.service` — только слот, подтверждённый штатным state-файлом;
    - `pilot-plus-glonasssoft-worker.service`;
    - `bot-telegram-bot-1`;
    - `bot-telegram-client-bot-1`.
