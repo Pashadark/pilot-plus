@@ -95,6 +95,13 @@ describe('Next deployment versioning', () => {
     expect(deploy).toContain('systemctl restart pilot-plus-fine-sync.timer');
     expect(deploy).toContain('DRAIN_SECONDS=${DRAIN_SECONDS:-130}');
     expect(deploy).toContain('rollback');
+    const rollback = deploy.slice(
+      deploy.indexOf('rollback()'),
+      deploy.indexOf('trap rollback ERR'),
+    );
+    expect(rollback).toContain('printf \'%s\\n\' "$active"');
+    expect(rollback).toContain('mv -Tf "$state_file.next" "$state_file"');
+    expect(rollback).toContain('systemctl start "supapro-web@$active.service"');
   });
 
   it('runs scheduled fine synchronization outside the web process with bounded memory', () => {

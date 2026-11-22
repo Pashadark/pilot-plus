@@ -76,6 +76,14 @@ rollback() {
     mv -Tf /opt/pilot-plus/current.rollback /opt/pilot-plus/current
     systemctl restart pilot-plus-glonasssoft-worker.service >/dev/null 2>&1 || true
   fi
+  case "$active" in
+    blue|green)
+      printf '%s\n' "$active" >"$state_file.next"
+      chown pilot-plus:pilot-plus "$state_file.next"
+      mv -Tf "$state_file.next" "$state_file"
+      systemctl start "supapro-web@$active.service" >/dev/null 2>&1 || true
+      ;;
+  esac
   systemctl stop "supapro-web@$target.service" >/dev/null 2>&1 || true
   cleanup
   exit "$exit_code"
