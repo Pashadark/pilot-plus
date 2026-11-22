@@ -61,6 +61,10 @@ describe('дозагрузка точек движения GLONASSSoft', () => {
         upsert: vi.fn().mockResolvedValue({ id: 'event-1' }),
       },
     };
+    const groupLatestPositions = vi
+      .fn()
+      .mockResolvedValue([{ vehicleId: 'vehicle-1', _max: { recordedAt: previousAt } }]);
+    const unboundedPositionQuery = vi.fn();
     const prisma = {
       telematicsIntegration: {
         findUnique: vi.fn().mockResolvedValue({
@@ -80,7 +84,8 @@ describe('дозагрузка точек движения GLONASSSoft', () => {
           ]),
       },
       vehiclePosition: {
-        findMany: vi.fn().mockResolvedValue([{ vehicleId: 'vehicle-1', recordedAt: previousAt }]),
+        groupBy: groupLatestPositions,
+        findMany: unboundedPositionQuery,
       },
       $transaction: vi.fn((callback) => callback(transaction)),
     };
@@ -139,6 +144,12 @@ describe('дозагрузка точек движения GLONASSSoft', () => {
       from: previousAt,
       to: new Date('2026-11-10T09:00:30.001Z'),
     });
+    expect(groupLatestPositions).toHaveBeenCalledWith({
+      by: ['vehicleId'],
+      where: { vehicleId: { in: ['vehicle-1'] }, provider: 'GLONASSSOFT' },
+      _max: { recordedAt: true },
+    });
+    expect(unboundedPositionQuery).not.toHaveBeenCalled();
     expect(createMany).toHaveBeenCalledWith({
       data: [
         expect.objectContaining({

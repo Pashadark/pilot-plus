@@ -62,6 +62,9 @@ interface SyncDatabase {
   };
   vehiclePosition?: {
     createMany?(args: unknown): Promise<{ count: number }>;
+    groupBy?(
+      args: unknown,
+    ): Promise<Array<{ vehicleId: string; _max: { recordedAt: Date | null } }>>;
     findMany?(args: unknown): Promise<Array<{ vehicleId: string; recordedAt: Date }>>;
   };
   $transaction<T>(callback: (database: SyncTransaction) => Promise<T>): Promise<T>;
@@ -274,18 +277,30 @@ async function loadMotionHistoryWindows(input: {
   const positionRepository = input.prisma.vehiclePosition;
   if (!input.client.getTerminalMessages || !positionRepository?.findMany) return result;
 
-  const previousRows = await positionRepository.findMany({
-    where: {
-      vehicleId: { in: input.links.map((link) => link.vehicleId) },
-      provider: 'GLONASSSOFT',
-    },
-    select: { vehicleId: true, recordedAt: true },
-    orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
-    distinct: ['vehicleId'],
-  });
-  const previousAtByVehicle = new Map(
-    previousRows.map((row) => [row.vehicleId, row.recordedAt] as const),
-  );
+  const vehicleIds = input.links.map((link) => link.vehicleId);
+  const previousAtByVehicle = new Map<string, Date>();
+  if (positionRepository.groupBy) {
+    const previousRows = await positionRepository.groupBy({
+      by: ['vehicleId'],
+      where: { vehicleId: { in: vehicleIds }, provider: 'GLONASSSOFT' },
+      _max: { recordedAt: true },
+    });
+    for (const row of previousRows) {
+      if (row._max.recordedAt) previousAtByVehicle.set(row.vehicleId, row._max.recordedAt);
+    }
+  } else {
+    // The fallback is intentionally bounded to one row per vehicle. Prisma's client-side
+    // `distinct` implementation can otherwise materialize the full position history.
+    for (const vehicleId of vehicleIds) {
+      const [previous] = await positionRepository.findMany({
+        where: { vehicleId, provider: 'GLONASSSOFT' },
+        select: { vehicleId: true, recordedAt: true },
+        orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
+        take: 1,
+      });
+      if (previous) previousAtByVehicle.set(previous.vehicleId, previous.recordedAt);
+    }
+  }
   const linkByExternalId = new Map(input.links.map((link) => [link.externalId, link] as const));
 
   for (const latest of input.data) {
