@@ -109,7 +109,7 @@ describe('Next deployment versioning', () => {
     };
 
     expect(service).toContain('Type=oneshot');
-    expect(service).toContain('ExecStart=/usr/bin/npm run fines:sync-scheduled');
+    expect(service).toContain('ExecStart=/usr/local/bin/npm run fines:sync-scheduled');
     expect(service).toContain('Environment=NODE_OPTIONS=--max-old-space-size=512');
     expect(service).toContain('MemoryHigh=640M');
     expect(service).toContain('MemoryMax=768M');

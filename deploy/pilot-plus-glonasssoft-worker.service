@@ -14,7 +14,7 @@ Environment=NODE_ENV=production
 Environment=MALLOC_ARENA_MAX=2
 Environment=NODE_OPTIONS=--max-old-space-size=512
 EnvironmentFile=/etc/pilot-plus.env
-ExecStart=/usr/bin/npm run telematics:live-glonasssoft
+ExecStart=/usr/local/bin/npm run telematics:live-glonasssoft
 Restart=always
 RestartSec=3
 OOMPolicy=kill

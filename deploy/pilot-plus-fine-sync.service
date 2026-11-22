@@ -12,7 +12,7 @@ Environment=NODE_ENV=production
 Environment=MALLOC_ARENA_MAX=2
 Environment=NODE_OPTIONS=--max-old-space-size=512
 EnvironmentFile=/etc/pilot-plus.env
-ExecStart=/usr/bin/npm run fines:sync-scheduled
+ExecStart=/usr/local/bin/npm run fines:sync-scheduled
 OOMPolicy=kill
 MemoryHigh=640M
 MemoryMax=768M

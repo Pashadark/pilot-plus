@@ -6,7 +6,7 @@ it('запускает GPS-worker как защищённый восстанав
   const unit = await readFile('deploy/pilot-plus-glonasssoft-worker.service', 'utf8');
   expect(unit).toContain('User=pilot-plus');
   expect(unit).toContain('EnvironmentFile=/etc/pilot-plus.env');
-  expect(unit).toContain('ExecStart=/usr/bin/npm run telematics:live-glonasssoft');
+  expect(unit).toContain('ExecStart=/usr/local/bin/npm run telematics:live-glonasssoft');
   expect(unit).toContain('Restart=always');
   expect(unit).toContain('Environment=NODE_OPTIONS=--max-old-space-size=512');
   expect(unit).toContain('MemoryHigh=640M');
