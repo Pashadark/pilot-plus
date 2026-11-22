@@ -4,6 +4,7 @@ import { prisma as defaultPrisma } from '@/database/prisma/client';
 import { decryptField } from '@/services/security/field-encryption';
 
 import { GlonassSoftClient } from './client.server';
+import { glonassSoftPositionExternalId } from './position-external-id';
 
 const MAX_RANGE_MS = 7 * 24 * 60 * 60 * 1_000;
 
@@ -93,7 +94,9 @@ export async function syncVehicleTrack(
   });
   const receivedAt = deps.now();
   await deps.prisma.$transaction(async (database) => {
-    for (const point of points) await saveTrackPoint(database, link.vehicleId, point, receivedAt);
+    for (const point of points) {
+      await saveTrackPoint(database, link.vehicleId, link.externalId, point, receivedAt);
+    }
   });
   return { saved: points.length };
 }
@@ -114,16 +117,18 @@ function validateRange(from: Date, to: Date) {
 async function saveTrackPoint(
   database: TrackTransaction,
   vehicleId: string,
+  externalVehicleId: string,
   point: TrackPoint,
   receivedAt: Date,
 ) {
   const recordedAt = new Date(point.recordedAt);
+  const externalId = glonassSoftPositionExternalId(externalVehicleId, recordedAt);
   await database.vehiclePosition.upsert({
     where: {
       vehicleId_provider_externalId: {
         vehicleId,
         provider: 'GLONASSSOFT',
-        externalId: point.externalId,
+        externalId,
       },
     },
     create: {
@@ -134,7 +139,7 @@ async function saveTrackPoint(
       odometerKm: point.odometerKm,
       recordedAt,
       provider: 'GLONASSSOFT',
-      externalId: point.externalId,
+      externalId,
       providerRecordedAt: recordedAt,
       receivedAt,
     },

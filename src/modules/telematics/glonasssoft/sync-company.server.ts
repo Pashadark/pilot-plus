@@ -16,6 +16,7 @@ import {
 } from '@/modules/regional-geofences/server/evaluate-position';
 
 import { GlonassSoftClient } from './client.server';
+import { glonassSoftPositionExternalId } from './position-external-id';
 import {
   detectAndPersistHarshAcceleration,
   type HarshAccelerationRepository,
@@ -231,6 +232,7 @@ export async function syncCompanyLatestPositions(
             await saveMotionHistoryPoints(
               database,
               link.vehicleId,
+              link.externalId,
               motionHistory.points,
               deps.now(),
             );
@@ -334,6 +336,7 @@ async function loadMotionHistoryWindows(input: {
 async function saveMotionHistoryPoints(
   database: SyncTransaction,
   vehicleId: string,
+  externalVehicleId: string,
   points: readonly TerminalMessage[],
   receivedAt: Date,
 ): Promise<void> {
@@ -349,7 +352,7 @@ async function saveMotionHistoryPoints(
         odometerKm: point.odometerKm,
         recordedAt,
         provider: 'GLONASSSOFT',
-        externalId: point.externalId,
+        externalId: glonassSoftPositionExternalId(externalVehicleId, recordedAt),
         providerRecordedAt: recordedAt,
         receivedAt,
       };
@@ -392,7 +395,7 @@ async function savePoint(
 ): Promise<boolean> {
   const recordedAt = new Date(point.recordedAt);
   const providerReceivedAt = new Date(point.receivedAt);
-  const externalId = `${point.externalId}:${recordedAt.toISOString()}`;
+  const externalId = glonassSoftPositionExternalId(point.externalId, recordedAt);
   const previous = database.vehiclePosition.findFirst
     ? await database.vehiclePosition.findFirst({
         where: { vehicleId, provider: 'GLONASSSOFT', recordedAt: { lt: recordedAt } },

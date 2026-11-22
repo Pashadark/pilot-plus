@@ -99,11 +99,12 @@ describe('синхронизация трека GLONASSSoft', () => {
         vehicleId_provider_externalId: {
           vehicleId: 'vehicle-1',
           provider: 'GLONASSSOFT',
-          externalId: 'message-1',
+          externalId: '42:2026-08-20T09:00:00.000Z',
         },
       },
       create: expect.objectContaining({
         vehicleId: 'vehicle-1',
+        externalId: '42:2026-08-20T09:00:00.000Z',
         receivedAt: new Date('2026-08-21T00:01:00Z'),
       }),
       update: {},

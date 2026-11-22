@@ -143,13 +143,13 @@ describe('дозагрузка точек движения GLONASSSoft', () => {
       data: [
         expect.objectContaining({
           vehicleId: 'vehicle-1',
-          externalId: 'message-1',
+          externalId: '42:2026-11-10T09:00:10.000Z',
           recordedAt: new Date('2026-11-10T09:00:10.000Z'),
           speedKph: 0,
         }),
         expect.objectContaining({
           vehicleId: 'vehicle-1',
-          externalId: 'message-2',
+          externalId: '42:2026-11-10T09:00:13.000Z',
           recordedAt: new Date('2026-11-10T09:00:13.000Z'),
           speedKph: 48,
         }),
