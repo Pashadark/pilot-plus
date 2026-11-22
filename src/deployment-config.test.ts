@@ -47,13 +47,15 @@ describe('Next deployment versioning', () => {
     expect(service).toContain('KillSignal=SIGTERM');
     expect(service).toContain('SuccessExitStatus=143 SIGTERM');
     expect(service).toContain('TimeoutStopSec=30');
+    expect(service).toContain('Environment=NODE_OPTIONS=--max-old-space-size=768');
+    expect(service).toContain('MemoryHigh=1100M');
+    expect(service).toContain('MemoryMax=1200M');
+    expect(service).toContain('MemorySwapMax=128M');
 
     expect(nginx).toContain('include /etc/nginx/snippets/supapro-active-upstream.conf;');
     expect(nginx).toContain('include /etc/nginx/snippets/supapro-active-assets.conf;');
     expect(nginx).toContain('proxy_pass http://supapro_backend;');
-    expect(nginx).toContain(
-      'map $http_next_router_prefetch $supapro_background_prefetch',
-    );
+    expect(nginx).toContain('map $http_next_router_prefetch $supapro_background_prefetch');
     expect(nginx).toContain('"1" 1;');
     expect(nginx).toContain('if ($supapro_background_prefetch)');
     expect(nginx).toContain('return 444;');
@@ -76,8 +78,8 @@ describe('Next deployment versioning', () => {
     );
     expect(deploy).toContain('NEXT_SERVER_ACTIONS_ENCRYPTION_KEY');
     expect(deploy).toContain('runtime_env="/etc/supapro-web-$target.env"');
-    expect(deploy).toContain("grep -v '^NEXT_DEPLOYMENT_ID=' \"$runtime_env\"");
-    expect(deploy).toContain("printf 'NEXT_DEPLOYMENT_ID=%s\\n' \"$NEXT_DEPLOYMENT_ID\"");
+    expect(deploy).toContain('grep -v \'^NEXT_DEPLOYMENT_ID=\' "$runtime_env"');
+    expect(deploy).toContain('printf \'NEXT_DEPLOYMENT_ID=%s\\n\' "$NEXT_DEPLOYMENT_ID"');
     expect(deploy.indexOf('runtime_env="/etc/supapro-web-$target.env"')).toBeLessThan(
       deploy.indexOf('systemctl restart "supapro-web@$target.service"'),
     );
@@ -90,7 +92,33 @@ describe('Next deployment versioning', () => {
     expect(deploy).toContain('systemctl enable "supapro-web@$target.service"');
     expect(deploy).toContain('systemctl disable "supapro-web@$active.service"');
     expect(deploy).toContain('systemctl reload nginx');
+    expect(deploy).toContain('systemctl restart pilot-plus-fine-sync.timer');
     expect(deploy).toContain('DRAIN_SECONDS=${DRAIN_SECONDS:-130}');
     expect(deploy).toContain('rollback');
+  });
+
+  it('runs scheduled fine synchronization outside the web process with bounded memory', () => {
+    const service = readFileSync(
+      join(process.cwd(), 'deploy/pilot-plus-fine-sync.service'),
+      'utf8',
+    );
+    const timer = readFileSync(join(process.cwd(), 'deploy/pilot-plus-fine-sync.timer'), 'utf8');
+    const runner = readFileSync(join(process.cwd(), 'scripts/run-scheduled-fine-sync.ts'), 'utf8');
+    const packageJson = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+
+    expect(service).toContain('Type=oneshot');
+    expect(service).toContain('ExecStart=/usr/bin/npm run fines:sync-scheduled');
+    expect(service).toContain('Environment=NODE_OPTIONS=--max-old-space-size=512');
+    expect(service).toContain('MemoryHigh=640M');
+    expect(service).toContain('MemoryMax=768M');
+    expect(service).toContain('MemorySwapMax=128M');
+    expect(timer).toContain('OnUnitActiveSec=1min');
+    expect(timer).toContain('Persistent=true');
+    expect(runner).toContain('syncDueCompanyFines');
+    expect(packageJson.scripts['fines:sync-scheduled']).toContain(
+      'scripts/run-scheduled-fine-sync.ts',
+    );
   });
 });

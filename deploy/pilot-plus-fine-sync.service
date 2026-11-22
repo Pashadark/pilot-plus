@@ -1,0 +1,26 @@
+[Unit]
+Description=Supa Pro scheduled fine synchronization
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pilot-plus
+Group=pilot-plus
+WorkingDirectory=/opt/pilot-plus/current
+Environment=NODE_ENV=production
+Environment=MALLOC_ARENA_MAX=2
+Environment=NODE_OPTIONS=--max-old-space-size=512
+EnvironmentFile=/etc/pilot-plus.env
+ExecStart=/usr/bin/npm run fines:sync-scheduled
+OOMPolicy=kill
+MemoryHigh=640M
+MemoryMax=768M
+MemorySwapMax=128M
+TimeoutStartSec=30min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/pilot-plus/shared
+

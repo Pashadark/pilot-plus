@@ -7,7 +7,6 @@ import {
   enqueueOperationalAlerts,
   enqueueReturnReminders,
 } from '@/modules/bot-api/notifications';
-import { syncDueCompanyFines } from '@/modules/bot-api/scheduled-fine-sync';
 import { enqueueLeasePaymentReminders } from '@/modules/bot-api/lease-payment-reminders';
 
 const schema = z.object({
@@ -16,7 +15,6 @@ const schema = z.object({
 });
 
 let collectorsInFlight: Promise<unknown> | null = null;
-let fineSyncInFlight: Promise<unknown> | null = null;
 
 function collectNotificationSources(now: Date) {
   if (!collectorsInFlight) {
@@ -32,17 +30,6 @@ function collectNotificationSources(now: Date) {
   return collectorsInFlight;
 }
 
-function startFineSync(now: Date) {
-  if (fineSyncInFlight) return;
-  fineSyncInFlight = syncDueCompanyFines(now)
-    .catch((error: unknown) => {
-      console.error('Scheduled fine sync failed', error);
-    })
-    .finally(() => {
-      fineSyncInFlight = null;
-    });
-}
-
 export async function POST(request: Request): Promise<Response> {
   try {
     await authenticateBotRequest(request);
@@ -53,7 +40,6 @@ export async function POST(request: Request): Promise<Response> {
     // shared jobs; both workers still claim and deliver their own audience immediately.
     if (parsed.data.audience !== 'CLIENT') {
       await collectNotificationSources(now);
-      startFineSync(now);
     }
     return Response.json(
       {

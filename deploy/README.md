@@ -20,6 +20,22 @@ systemctl daemon-reload
 systemctl enable --now supapro-control-restart.path
 ```
 
+## Scheduled fine synchronization
+
+The Driver Helper synchronization runs outside the web process so a large provider response
+cannot exhaust memory used by Supa Pro pages and API routes. Install the bounded one-shot job
+and its timer as root:
+
+```bash
+install -o root -g root -m 0644 deploy/pilot-plus-fine-sync.service /etc/systemd/system/
+install -o root -g root -m 0644 deploy/pilot-plus-fine-sync.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now pilot-plus-fine-sync.timer
+```
+
+The timer checks every minute, while the application-level claim permits one due company every
+three hours. A failed or killed run is therefore retried without involving the web server.
+
 Set `SUPAPRO_CONTROL_DIR=/run/supapro-control` in `/etc/pilot-plus.env`, then restart the
 active web slot once during the release. `systemd-tmpfiles` recreates separate directories
 on every boot. Only `requests` is writable by `pilot-plus`; `status` is read-only for the

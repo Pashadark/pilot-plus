@@ -17,7 +17,7 @@ export async function syncDueCompanyFines(
     select: { companyId: true },
     orderBy: [{ lastAttemptAt: 'asc' }, { companyId: 'asc' }],
     // Provider synchronization can temporarily hold a sizeable response in memory.
-    // Process one tenant per scheduler tick instead of fanning out inside the web process.
+    // Process one tenant per scheduler tick so the bounded worker never fans out provider syncs.
     take: 1,
   });
   const claimed: string[] = [];

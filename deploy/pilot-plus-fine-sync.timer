@@ -1,0 +1,13 @@
+[Unit]
+Description=Run Supa Pro fine synchronization scheduler
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=10s
+RandomizedDelaySec=15s
+Persistent=true
+Unit=pilot-plus-fine-sync.service
+
+[Install]
+WantedBy=timers.target

@@ -13,14 +13,14 @@ Environment=NODE_ENV=production
 Environment=MALLOC_ARENA_MAX=2
 EnvironmentFile=/etc/pilot-plus.env
 EnvironmentFile=/etc/supapro-web-%i.env
-Environment=NODE_OPTIONS=--max-old-space-size=1536
+Environment=NODE_OPTIONS=--max-old-space-size=768
 ExecStart=/usr/local/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p ${PORT}
 Restart=always
 RestartSec=2
 OOMPolicy=kill
-MemoryHigh=1800M
-MemoryMax=2300M
-MemorySwapMax=512M
+MemoryHigh=1100M
+MemoryMax=1200M
+MemorySwapMax=128M
 KillSignal=SIGTERM
 SuccessExitStatus=143 SIGTERM
 KillMode=mixed

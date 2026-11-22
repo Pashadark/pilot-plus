@@ -8,6 +8,10 @@ it('запускает GPS-worker как защищённый восстанав
   expect(unit).toContain('EnvironmentFile=/etc/pilot-plus.env');
   expect(unit).toContain('ExecStart=/usr/bin/npm run telematics:live-glonasssoft');
   expect(unit).toContain('Restart=always');
+  expect(unit).toContain('Environment=NODE_OPTIONS=--max-old-space-size=512');
+  expect(unit).toContain('MemoryHigh=640M');
+  expect(unit).toContain('MemoryMax=768M');
+  expect(unit).toContain('MemorySwapMax=128M');
   expect(unit).toContain('NoNewPrivileges=true');
   expect(unit).toContain('ProtectSystem=strict');
 });

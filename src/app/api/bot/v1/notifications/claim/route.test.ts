@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { authenticate, claim, daily, leasePayments, operational, returns, fineSync } = vi.hoisted(() => ({
-  authenticate: vi.fn(),
-  claim: vi.fn(),
-  daily: vi.fn(),
-  leasePayments: vi.fn(),
-  operational: vi.fn(),
-  returns: vi.fn(),
-  fineSync: vi.fn(),
-}));
+const { authenticate, claim, daily, leasePayments, operational, returns, fineSync } = vi.hoisted(
+  () => ({
+    authenticate: vi.fn(),
+    claim: vi.fn(),
+    daily: vi.fn(),
+    leasePayments: vi.fn(),
+    operational: vi.fn(),
+    returns: vi.fn(),
+    fineSync: vi.fn(),
+  }),
+);
 
 vi.mock('@/modules/bot-api/auth', async (original) => ({
   ...(await original()),
@@ -52,7 +54,7 @@ describe('POST /api/bot/v1/notifications/claim', () => {
     expect(leasePayments).toHaveBeenCalledOnce();
     expect(operational).toHaveBeenCalledOnce();
     expect(returns).toHaveBeenCalledOnce();
-    expect(fineSync).toHaveBeenCalledOnce();
+    expect(fineSync).not.toHaveBeenCalled();
     expect(claim).toHaveBeenCalledWith(expect.any(Date), 'pilot-bot');
   });
 
@@ -90,21 +92,16 @@ describe('POST /api/bot/v1/notifications/claim', () => {
     expect(fineSync).not.toHaveBeenCalled();
   });
 
-  it('does not delay notification delivery while a scheduled fine sync is running', async () => {
-    fineSync.mockReturnValueOnce(new Promise(() => undefined));
+  it('never starts the scheduled fine sync inside the web request process', async () => {
+    const response = await POST(
+      new Request('http://localhost/api/bot/v1/notifications/claim', {
+        method: 'POST',
+        headers: { authorization: 'Bearer service', 'content-type': 'application/json' },
+        body: JSON.stringify({ workerId: 'supa-staff-bot', audience: 'STAFF' }),
+      }),
+    );
 
-    const result = await Promise.race([
-      POST(
-        new Request('http://localhost/api/bot/v1/notifications/claim', {
-          method: 'POST',
-          headers: { authorization: 'Bearer service', 'content-type': 'application/json' },
-          body: JSON.stringify({ workerId: 'supa-staff-bot', audience: 'STAFF' }),
-        }),
-      ),
-      new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 50)),
-    ]);
-
-    expect(result).not.toBe('timeout');
-    expect(result).toBeInstanceOf(Response);
+    expect(response.status).toBe(200);
+    expect(fineSync).not.toHaveBeenCalled();
   });
 });

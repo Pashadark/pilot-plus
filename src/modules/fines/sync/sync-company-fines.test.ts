@@ -11,14 +11,23 @@ describe('company fine sync', () => {
       listFines: vi.fn().mockResolvedValue({ current: 1, last: 1, items: ['missing', 'valid'] }),
       listPaidFines: vi.fn().mockResolvedValue({ current: 1, last: 1, items: [] }),
       normalizeCar: vi.fn(),
-      normalizeFine: vi.fn((id: string) => ({ externalId: id, providerVehicleId: null,
-        offenseAt: id === 'missing' ? null as unknown as Date : new Date('2026-09-18T10:00:00Z') })),
-      upsertLink: vi.fn(), upsertFine, reconcileMissing,
+      normalizeFine: vi.fn((id: string) => ({
+        externalId: id,
+        providerVehicleId: null,
+        offenseAt: id === 'missing' ? (null as unknown as Date) : new Date('2026-09-18T10:00:00Z'),
+      })),
+      upsertLink: vi.fn(),
+      upsertFine,
+      reconcileMissing,
     };
     const result = await syncCompanyFinesWithDependencies('company-a', dependencies);
     expect(result).toMatchObject({ received: 2, created: 1, skipped: 1 });
     expect(upsertFine).toHaveBeenCalledTimes(1);
-    expect(upsertFine).toHaveBeenCalledWith('company-a', expect.objectContaining({ externalId: 'valid' }), null);
+    expect(upsertFine).toHaveBeenCalledWith(
+      'company-a',
+      expect.objectContaining({ externalId: 'valid' }),
+      null,
+    );
     expect(reconcileMissing).not.toHaveBeenCalled();
   });
   it('paginates, links a vehicle, and idempotently upserts fines', async () => {
@@ -65,6 +74,36 @@ describe('company fine sync', () => {
       'vehicle-a',
     );
     expect(reconcileMissing).toHaveBeenCalledWith('company-a', ['91', 'fine-paid']);
+  });
+
+  it('saves each provider page before loading the next page', async () => {
+    const order: string[] = [];
+    const dependencies = {
+      listCars: vi.fn().mockResolvedValue({ current: 1, last: 1, items: [] }),
+      listFines: vi.fn(async (page: number) => {
+        order.push(`load:${page}`);
+        return page === 1
+          ? { current: 1, last: 2, items: [{ id: 'fine-1' }] }
+          : { current: 2, last: 2, items: [{ id: 'fine-2' }] };
+      }),
+      listPaidFines: vi.fn().mockResolvedValue({ current: 1, last: 1, items: [] }),
+      normalizeCar: vi.fn(),
+      normalizeFine: vi.fn((fine: { id: string }) => ({
+        externalId: fine.id,
+        providerVehicleId: null,
+        offenseAt: new Date('2026-08-16T09:30:00.000Z'),
+      })),
+      upsertLink: vi.fn(),
+      upsertFine: vi.fn(async (_companyId: string, fine: { externalId: string }) => {
+        order.push(`save:${fine.externalId}`);
+        return { created: true };
+      }),
+      reconcileMissing: vi.fn().mockResolvedValue(undefined),
+    };
+
+    await syncCompanyFinesWithDependencies('company-a', dependencies);
+
+    expect(order.indexOf('save:fine-1')).toBeLessThan(order.indexOf('load:2'));
   });
 
   it('caps malformed provider pagination at 200 pages', async () => {

@@ -152,6 +152,8 @@ ln -sfn "$release" /opt/pilot-plus/current.next
 mv -Tf /opt/pilot-plus/current.next /opt/pilot-plus/current
 systemctl restart pilot-plus-glonasssoft-worker.service
 systemctl is-active --quiet pilot-plus-glonasssoft-worker.service
+systemctl restart pilot-plus-fine-sync.timer
+systemctl is-active --quiet pilot-plus-fine-sync.timer
 printf '%s\n' "$target" >"$state_file.next"
 chown pilot-plus:pilot-plus "$state_file.next"
 mv -Tf "$state_file.next" "$state_file"

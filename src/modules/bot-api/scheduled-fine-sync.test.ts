@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { syncDueCompanyFines } from './scheduled-fine-sync';
 
 describe('scheduled fine sync', () => {
-  it('claims one due integration per tick so provider syncs cannot exhaust web memory', async () => {
+  it('claims one due integration per tick so provider syncs stay within worker limits', async () => {
     const database = {
       fineIntegration: {
         findMany: vi.fn().mockResolvedValue([{ companyId: 'company-1' }]),
