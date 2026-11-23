@@ -400,6 +400,9 @@ describe('bot notification leases', () => {
       database as never,
     );
     expect(jobs.map((job) => job.id)).toEqual(['job-1']);
+    expect(tx.botNotificationJob.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 5 }),
+    );
     expect(database.$transaction).toHaveBeenCalledWith(expect.any(Function), {
       timeout: 30_000,
     });

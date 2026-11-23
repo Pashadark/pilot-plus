@@ -40,7 +40,7 @@ describe('POST /api/bot/v1/notifications/claim', () => {
     fineSync.mockReset().mockResolvedValue(0);
   });
 
-  it('collects every notification source before claiming jobs', async () => {
+  it('claims jobs without running notification collectors in the web process', async () => {
     const response = await POST(
       new Request('http://localhost/api/bot/v1/notifications/claim', {
         method: 'POST',
@@ -50,16 +50,15 @@ describe('POST /api/bot/v1/notifications/claim', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(daily).toHaveBeenCalledOnce();
-    expect(leasePayments).toHaveBeenCalledOnce();
-    expect(operational).toHaveBeenCalledOnce();
-    expect(returns).toHaveBeenCalledOnce();
+    expect(daily).not.toHaveBeenCalled();
+    expect(leasePayments).not.toHaveBeenCalled();
+    expect(operational).not.toHaveBeenCalled();
+    expect(returns).not.toHaveBeenCalled();
     expect(fineSync).not.toHaveBeenCalled();
     expect(claim).toHaveBeenCalledWith(expect.any(Date), 'pilot-bot');
   });
 
-  it('still returns queued jobs when one collector temporarily fails', async () => {
-    operational.mockRejectedValueOnce(new Error('temporary telemetry failure'));
+  it('returns queued jobs without waiting for background collectors', async () => {
     claim.mockResolvedValueOnce([{ id: 'job-1' }]);
 
     const response = await POST(
@@ -72,6 +71,7 @@ describe('POST /api/bot/v1/notifications/claim', () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ items: [{ id: 'job-1' }] });
+    expect(operational).not.toHaveBeenCalled();
   });
 
   it('passes an explicit client audience to the isolated worker', async () => {

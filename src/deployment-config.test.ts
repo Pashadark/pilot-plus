@@ -124,6 +124,10 @@ describe('Next deployment versioning', () => {
     expect(timer).toContain('OnUnitActiveSec=1min');
     expect(timer).toContain('Persistent=true');
     expect(runner).toContain('syncDueCompanyFines');
+    expect(runner).toContain('enqueueReturnReminders');
+    expect(runner).toContain('enqueueDailyOperationsDigests');
+    expect(runner).toContain('enqueueLeasePaymentReminders');
+    expect(runner).toContain('enqueueOperationalAlerts');
     expect(packageJson.scripts['fines:sync-scheduled']).toContain(
       'scripts/run-scheduled-fine-sync.ts',
     );

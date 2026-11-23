@@ -2174,7 +2174,9 @@ export async function claimNotificationJobs(
           ],
         },
         orderBy: [{ availableAt: 'asc' }, { id: 'asc' }],
-        take: 25,
+        // Hydrating a job may build a multi-query operations digest. Keep each HTTP
+        // claim bounded so one polling request cannot retain a whole digest backlog.
+        take: 5,
         select: { id: true, claimToken: true, leaseExpiresAt: true, status: true },
       });
       const claimed = [];
