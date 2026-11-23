@@ -35,6 +35,13 @@ function repositoryFixture() {
         rentalOperations: [],
       },
     ]),
+    vehiclePositionFindFirst: vi.fn().mockResolvedValue({
+      id: 'position-1',
+      recordedAt: NOW,
+      fuelLevelPercent: null,
+      latitude: 55.75,
+      longitude: 37.61,
+    }),
     rentalFindMany: vi.fn().mockResolvedValue([]),
     clientCount: vi.fn().mockResolvedValue(0),
     maintenanceFindMany: vi.fn().mockResolvedValue([]),
@@ -460,13 +467,26 @@ describe('dashboard server queries', () => {
       { encryptionKey: ENCRYPTION_KEY },
     ).getOverview('today', NOW);
 
-    expect(repository.vehicleFindMany.mock.calls[0]?.[0]).toHaveProperty(
-      'select.positions.select.fuelLevelPercent',
-      true,
+    expect(repository.vehicleFindMany.mock.calls[0]?.[0]).not.toHaveProperty('select.positions');
+    expect(repository.vehicleFindMany.mock.calls[1]?.[0]).not.toHaveProperty('select.positions');
+    expect(repository.vehiclePositionFindFirst).toHaveBeenCalledTimes(2);
+    expect(repository.vehiclePositionFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { vehicleId: 'vehicle-1', provider: 'GLONASSSOFT' },
+      }),
     );
-    expect(repository.vehicleFindMany.mock.calls[1]?.[0]).toHaveProperty(
-      'select.positions.where.fuelLevelPercent',
-      { not: null },
+    expect(repository.vehiclePositionFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          vehicleId: 'vehicle-1',
+          provider: 'GLONASSSOFT',
+          fuelLevelPercent: { not: null },
+          recordedAt: {
+            gte: new Date('2026-08-23T09:00:00.000Z'),
+            lte: NOW,
+          },
+        },
+      }),
     );
     expect(repository.vehicleFindMany.mock.calls[0]?.[0]).toHaveProperty(
       'select.rentalOperations.select.fuelLevelPercent',

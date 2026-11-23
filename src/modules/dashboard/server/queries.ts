@@ -15,7 +15,7 @@ import {
 import { buildDashboardOverview } from '../normalizers';
 import type { DashboardOverviewDto } from '../overview-types';
 import { getVehiclePromo } from '../vehicle-promo';
-import { selectFreshFuelReading } from '@/modules/vehicles/fuel-level';
+import { FUEL_READING_MAX_AGE_MS, selectFreshFuelReading } from '@/modules/vehicles/fuel-level';
 
 type DashboardSession = {
   companyId: string;
@@ -24,6 +24,7 @@ type DashboardSession = {
 
 type DashboardRepository = {
   vehicleFindMany(args: unknown): Promise<unknown[]>;
+  vehiclePositionFindFirst(args: unknown): Promise<unknown | null>;
   rentalFindMany(args: unknown): Promise<unknown[]>;
   clientCount(args: unknown): Promise<number>;
   maintenanceFindMany(args: unknown): Promise<unknown[]>;
@@ -180,12 +181,6 @@ const vehicleSelect = {
     orderBy: [{ isPrimary: 'desc' }, { position: 'asc' }],
     take: 1,
   },
-  positions: {
-    where: { provider: 'GLONASSSOFT' },
-    select: { id: true, recordedAt: true, fuelLevelPercent: true, latitude: true, longitude: true },
-    orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
-    take: 1,
-  },
   rentalOperations: {
     where: { status: 'COMMITTED', fuelLevelPercent: { not: null } },
     select: { id: true, occurredAt: true, fuelLevelPercent: true },
@@ -193,6 +188,48 @@ const vehicleSelect = {
     take: 1,
   },
 } satisfies Prisma.VehicleSelect;
+
+const positionSelect = {
+  id: true,
+  recordedAt: true,
+  fuelLevelPercent: true,
+  latitude: true,
+  longitude: true,
+} satisfies Prisma.VehiclePositionSelect;
+
+async function loadLatestVehiclePositions(
+  repository: DashboardRepository,
+  vehicleIds: readonly string[],
+  options: { fuelOnly: boolean; now: Date },
+) {
+  const rows = await Promise.all(
+    vehicleIds.map(async (vehicleId) => {
+      const position = (await repository.vehiclePositionFindFirst({
+        where: {
+          vehicleId,
+          provider: 'GLONASSSOFT',
+          ...(options.fuelOnly
+            ? {
+                fuelLevelPercent: { not: null },
+                recordedAt: {
+                  gte: new Date(options.now.getTime() - FUEL_READING_MAX_AGE_MS),
+                  lte: options.now,
+                },
+              }
+            : {}),
+        },
+        select: positionSelect,
+        orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
+      })) as RawVehicle['positions'][number] | null;
+      return [vehicleId, position] as const;
+    }),
+  );
+  return new Map(
+    rows.filter((row): row is readonly [string, RawVehicle['positions'][number]] =>
+      Boolean(row[1]),
+    ),
+  );
+}
 
 function optionalNumber(value: unknown | null | undefined) {
   if (value === null || value === undefined) return null;
@@ -411,14 +448,6 @@ export function createDashboardQueries(
           where: { companyId, archivedAt: null, isDemoImport: false },
           select: {
             id: true,
-            positions: {
-              ...vehicleSelect.positions,
-              where: {
-                provider: 'GLONASSSOFT',
-                fuelLevelPercent: { not: null },
-                recordedAt: { lte: now },
-              },
-            },
             rentalOperations: {
               ...vehicleSelect.rentalOperations,
               where: {
@@ -557,15 +586,32 @@ export function createDashboardQueries(
         }),
       ]);
 
+      const rawVehicles = vehicles as Array<Omit<RawVehicle, 'positions'>>;
+      const vehicleIds = rawVehicles.map((vehicle) => vehicle.id);
+      const [latestPositions, latestFuelPositions] = await Promise.all([
+        loadLatestVehiclePositions(repository, vehicleIds, { fuelOnly: false, now }),
+        loadLatestVehiclePositions(repository, vehicleIds, { fuelOnly: true, now }),
+      ]);
+      const vehiclesWithPositions: RawVehicle[] = rawVehicles.map((vehicle) => {
+        const position = latestPositions.get(vehicle.id);
+        return { ...vehicle, positions: position ? [position] : [] };
+      });
+
       const fuelByVehicle = new Map(
-        (fuelVehicles as RawVehicle[]).map((vehicle) => [
+        (fuelVehicles as Array<Pick<RawVehicle, 'id' | 'rentalOperations'>>).map((vehicle) => [
           vehicle.id,
           selectFreshFuelReading(
             [
-              ...vehicle.positions.map((p) => ({
-                fuelLevelPercent: optionalNumber(p.fuelLevelPercent),
-                observedAt: p.recordedAt,
-              })),
+              ...(latestFuelPositions.has(vehicle.id)
+                ? [
+                    {
+                      fuelLevelPercent: optionalNumber(
+                        latestFuelPositions.get(vehicle.id)?.fuelLevelPercent,
+                      ),
+                      observedAt: latestFuelPositions.get(vehicle.id)!.recordedAt,
+                    },
+                  ]
+                : []),
               ...vehicle.rentalOperations.map((p) => ({
                 fuelLevelPercent: optionalNumber(p.fuelLevelPercent),
                 observedAt: p.occurredAt,
@@ -580,7 +626,7 @@ export function createDashboardQueries(
         workPeriod: { key: periodKey, ...queueWindow },
         now,
         clientCount,
-        vehicles: (vehicles as RawVehicle[]).map((vehicle) => ({
+        vehicles: vehiclesWithPositions.map((vehicle) => ({
           id: vehicle.id,
           label: vehicleLabel(vehicle),
           position: vehicle.positions[0] ?? null,
@@ -642,7 +688,7 @@ export function createDashboardQueries(
           contractNumber: fine.rental?.contractNumber ?? null,
         })),
       });
-      const fleet = (vehicles as RawVehicle[])
+      const fleet = vehiclesWithPositions
         .filter((v) => !v.archivedAt && !v.isDemoImport)
         .map((v) => {
           const pos = v.positions[0];
@@ -703,6 +749,8 @@ async function getCurrentDashboardSession(): Promise<DashboardSession | null> {
 const queries = createDashboardQueries(
   {
     vehicleFindMany: (args) => prisma.vehicle.findMany(args as Prisma.VehicleFindManyArgs),
+    vehiclePositionFindFirst: (args) =>
+      prisma.vehiclePosition.findFirst(args as Prisma.VehiclePositionFindFirstArgs),
     rentalFindMany: (args) => prisma.rental.findMany(args as Prisma.RentalFindManyArgs),
     clientCount: (args) => prisma.client.count(args as Prisma.ClientCountArgs),
     maintenanceFindMany: (args) => {
