@@ -70,7 +70,7 @@ const rawVehicle = {
 };
 
 function createRepository() {
-  const calls: { list?: unknown; detail?: unknown } = {};
+  const calls: { list?: unknown; detail?: unknown; position?: unknown } = {};
   return {
     calls,
     repository: {
@@ -81,6 +81,10 @@ function createRepository() {
       async findFirst(args: unknown) {
         calls.detail = args;
         return rawVehicle;
+      },
+      async positionFindFirst(args: unknown) {
+        calls.position = args;
+        return rawVehicle.positions[0];
       },
     },
   };
@@ -224,16 +228,26 @@ describe('запросы автопарка', () => {
     });
     expect(fake.calls.list).toMatchObject({
       select: {
-        positions: {
-          where: { provider: 'GLONASSSOFT' },
-          select: { speedKph: true },
-        },
         images: {
           where: { isPrimary: true },
           orderBy: { position: 'asc' },
           take: 1,
         },
       },
+    });
+    expect(fake.calls.list).not.toMatchObject({
+      select: { positions: expect.anything() },
+    });
+    expect(fake.calls.position).toMatchObject({
+      where: { vehicleId: 'vehicle-1', provider: 'GLONASSSOFT' },
+      select: {
+        odometerKm: true,
+        fuelLevelPercent: true,
+        speedKph: true,
+        recordedAt: true,
+        address: true,
+      },
+      orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
     });
     expect(fake.calls.list).not.toMatchObject({
       select: {

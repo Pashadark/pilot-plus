@@ -11,6 +11,7 @@ import { deriveVehicleOperationalStatus } from '../operational-status';
 interface VehicleRepository {
   findMany(args: unknown): Promise<unknown[]>;
   findFirst(args: unknown): Promise<unknown | null>;
+  positionFindFirst?(args: unknown): Promise<unknown | null>;
 }
 
 interface RawVehicle {
@@ -211,18 +212,6 @@ const vehicleCardSelect = {
   originalPrice: true,
   features: true,
   status: true,
-  positions: {
-    where: { provider: 'GLONASSSOFT' },
-    select: {
-      odometerKm: true,
-      fuelLevelPercent: true,
-      speedKph: true,
-      recordedAt: true,
-      address: true,
-    },
-    orderBy: { recordedAt: 'desc' as const },
-    take: 1,
-  },
   rentalOperations: {
     where: {
       status: 'COMMITTED',
@@ -614,6 +603,34 @@ function mapRankedCards(vehicles: RawRankedVehicleCard[], referenceTime: Date) {
   );
 }
 
+async function loadLatestVehiclePositions(
+  repository: VehicleRepository,
+  vehicles: RawRankedVehicleCard[],
+) {
+  if (!repository.positionFindFirst) return vehicles;
+
+  const positions = await Promise.all(
+    vehicles.map((vehicle) =>
+      repository.positionFindFirst?.({
+        where: { vehicleId: vehicle.id, provider: 'GLONASSSOFT' },
+        select: {
+          odometerKm: true,
+          fuelLevelPercent: true,
+          speedKph: true,
+          recordedAt: true,
+          address: true,
+        },
+        orderBy: [{ recordedAt: 'desc' as const }, { id: 'desc' as const }],
+      }),
+    ),
+  );
+
+  return vehicles.map((vehicle, index) => ({
+    ...vehicle,
+    positions: positions[index] ? [positions[index] as RawVehicle['positions'][number]] : [],
+  }));
+}
+
 function getPopularityRank(vehicles: RawRankedVehicleCard[], vehicleId: string) {
   const ranked = rankPopularVehicles(vehicles);
   const index = ranked.findIndex((vehicle) => vehicle.id === vehicleId);
@@ -729,7 +746,11 @@ export function createVehicleQueries(repository: VehicleRepository) {
         select: vehicleCardSelect,
         orderBy: [{ city: 'asc' }, { model: 'asc' }, { internalNumber: 'asc' }],
       });
-      return mapRankedCards(vehicles as RawRankedVehicleCard[], referenceTime);
+      const vehiclesWithPositions = await loadLatestVehiclePositions(
+        repository,
+        vehicles as RawRankedVehicleCard[],
+      );
+      return mapRankedCards(vehiclesWithPositions, referenceTime);
     },
     async listVehicleOptionsForUser(userId: string): Promise<VehicleOptionDto[]> {
       const vehicles = await repository.findMany({
@@ -780,6 +801,8 @@ export function createVehicleQueries(repository: VehicleRepository) {
 const queries = createVehicleQueries({
   findMany: (args) => prisma.vehicle.findMany(args as Prisma.VehicleFindManyArgs),
   findFirst: (args) => prisma.vehicle.findFirst(args as Prisma.VehicleFindFirstArgs),
+  positionFindFirst: (args) =>
+    prisma.vehiclePosition.findFirst(args as Prisma.VehiclePositionFindFirstArgs),
 });
 
 export const listVehiclesForUser = queries.listVehiclesForUser;
