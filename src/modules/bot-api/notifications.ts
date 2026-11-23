@@ -45,7 +45,7 @@ import { notificationDestination } from './notification-routing';
 import { findDueLeasePayment, formatLeasePaymentReminderMessage } from './lease-payment-reminders';
 import type { BotIdentityContext } from './queries';
 
-type ClaimDb = Pick<typeof prisma, '$transaction'>;
+type ClaimDb = Prisma.TransactionClient;
 type UpdateDb = Pick<typeof prisma, 'botNotificationJob'>;
 const LEASE_MS = 60_000;
 
@@ -708,7 +708,7 @@ export async function enqueueManualClientImpoundAlert(
 }
 
 async function hydrateJob(
-  tx: Parameters<Parameters<ClaimDb['$transaction']>[0]>[0],
+  tx: ClaimDb,
   now: Date,
   job: {
     id: string;
@@ -2146,123 +2146,120 @@ export async function claimNotificationJobs(
   audience: 'ALL' | 'CLIENT' | 'STAFF' = 'ALL',
 ) {
   if (!/^[A-Za-z0-9_-]{1,64}$/u.test(workerId)) throw new BotApiError('INVALID_REQUEST', 400);
-  return database.$transaction(
-    async (tx) => {
-      const candidates = await tx.botNotificationJob.findMany({
-        where: {
-          availableAt: { lte: now },
-          attempts: { lt: 5 },
-          AND: [
-            {
-              OR: [
-                { status: { in: ['PENDING', 'ERROR'] }, claimToken: null },
-                { status: 'PROCESSING', leaseExpiresAt: { lt: now } },
-              ],
-            },
-            ...(audience === 'CLIENT'
-              ? [{ identity: { is: { kind: 'CLIENT' as const, isActive: true } } }]
-              : audience === 'STAFF'
-                ? [
-                    {
-                      OR: [
-                        { identityId: null },
-                        { identity: { is: { kind: 'STAFF' as const, isActive: true } } },
-                      ],
-                    },
-                  ]
-                : []),
+  const candidates = await database.botNotificationJob.findMany({
+    where: {
+      availableAt: { lte: now },
+      attempts: { lt: 5 },
+      AND: [
+        {
+          OR: [
+            { status: { in: ['PENDING', 'ERROR'] }, claimToken: null },
+            { status: 'PROCESSING', leaseExpiresAt: { lt: now } },
           ],
         },
-        orderBy: [{ availableAt: 'asc' }, { id: 'asc' }],
-        // Hydrating a job may build a multi-query operations digest. Keep each HTTP
-        // claim bounded so one polling request cannot retain a whole digest backlog.
-        take: 5,
-        select: { id: true, claimToken: true, leaseExpiresAt: true, status: true },
-      });
-      const claimed = [];
-      for (const candidate of candidates) {
-        const claimToken = `${workerId}:${candidate.id}:${randomUUID()}`;
-        const updated = await tx.botNotificationJob.updateMany({
-          where: {
-            id: candidate.id,
-            claimToken: candidate.claimToken,
-            status: candidate.status,
-            ...(candidate.status === 'PROCESSING'
-              ? { leaseExpiresAt: candidate.leaseExpiresAt }
-              : {}),
-          },
-          data: {
-            status: 'PROCESSING',
-            claimToken,
-            leaseExpiresAt: new Date(now.getTime() + LEASE_MS),
-            attempts: { increment: 1 },
-          },
-        });
-        if (updated.count !== 1) continue;
-        const job = await tx.botNotificationJob.findUnique({
-          where: { claimToken },
-          select: {
-            id: true,
-            companyId: true,
-            claimToken: true,
-            template: true,
-            payload: true,
-            chatId: true,
-            identity: {
-              select: {
-                telegramUserId: true,
-                isActive: true,
-                clientId: true,
-                companyId: true,
-                kind: true,
-              },
-            },
-          },
-        });
-        if (job) {
-          const moduleAllowed = await isNotificationAllowedByCompanyModules(job.companyId, job, tx);
-          if (!moduleAllowed) {
-            await tx.botNotificationJob.updateMany({
-              where: { id: job.id, claimToken: job.claimToken, status: 'PROCESSING' },
-              data: {
-                status: 'CANCELLED',
-                claimToken: null,
-                leaseExpiresAt: null,
-                lastErrorCode: 'COMPANY_MODULE_DISABLED',
-              },
-            });
-            continue;
-          }
-          const binding = job.identity
-            ? null
-            : await tx.telegramGroupBinding.findUnique({
-                where: { companyId: job.companyId },
-                select: { telegramChatId: true },
-              });
-          const destination = notificationDestination(job, binding?.telegramChatId ?? null);
-          const hydrated = destination
-            ? await hydrateJob(tx, now, {
-                ...job,
-                chatId: job.identity ? null : destination,
-              })
-            : null;
-          if (hydrated) claimed.push(hydrated);
-          else
-            await tx.botNotificationJob.updateMany({
-              where: { id: job.id, claimToken: job.claimToken, status: 'PROCESSING' },
-              data: {
-                status: 'CANCELLED',
-                claimToken: null,
-                leaseExpiresAt: null,
-                lastErrorCode: 'SUPERSEDED_OR_ACCESS_REVOKED',
-              },
-            });
-        }
-      }
-      return claimed;
+        ...(audience === 'CLIENT'
+          ? [{ identity: { is: { kind: 'CLIENT' as const, isActive: true } } }]
+          : audience === 'STAFF'
+            ? [
+                {
+                  OR: [
+                    { identityId: null },
+                    { identity: { is: { kind: 'STAFF' as const, isActive: true } } },
+                  ],
+                },
+              ]
+            : []),
+      ],
     },
-    { timeout: 30_000 },
-  );
+    orderBy: [{ availableAt: 'asc' }, { id: 'asc' }],
+    // Hydrating a job may build a multi-query operations digest. Keep each HTTP
+    // claim bounded so one polling request cannot retain a whole digest backlog.
+    take: 5,
+    select: { id: true, claimToken: true, leaseExpiresAt: true, status: true },
+  });
+  const claimed = [];
+  for (const candidate of candidates) {
+    const claimToken = `${workerId}:${candidate.id}:${randomUUID()}`;
+    const updated = await database.botNotificationJob.updateMany({
+      where: {
+        id: candidate.id,
+        claimToken: candidate.claimToken,
+        status: candidate.status,
+        ...(candidate.status === 'PROCESSING' ? { leaseExpiresAt: candidate.leaseExpiresAt } : {}),
+      },
+      data: {
+        status: 'PROCESSING',
+        claimToken,
+        leaseExpiresAt: new Date(now.getTime() + LEASE_MS),
+        attempts: { increment: 1 },
+      },
+    });
+    if (updated.count !== 1) continue;
+    const job = await database.botNotificationJob.findUnique({
+      where: { claimToken },
+      select: {
+        id: true,
+        companyId: true,
+        claimToken: true,
+        template: true,
+        payload: true,
+        chatId: true,
+        identity: {
+          select: {
+            telegramUserId: true,
+            isActive: true,
+            clientId: true,
+            companyId: true,
+            kind: true,
+          },
+        },
+      },
+    });
+    if (job) {
+      const moduleAllowed = await isNotificationAllowedByCompanyModules(
+        job.companyId,
+        job,
+        database,
+      );
+      if (!moduleAllowed) {
+        await database.botNotificationJob.updateMany({
+          where: { id: job.id, claimToken: job.claimToken, status: 'PROCESSING' },
+          data: {
+            status: 'CANCELLED',
+            claimToken: null,
+            leaseExpiresAt: null,
+            lastErrorCode: 'COMPANY_MODULE_DISABLED',
+          },
+        });
+        continue;
+      }
+      const binding = job.identity
+        ? null
+        : await database.telegramGroupBinding.findUnique({
+            where: { companyId: job.companyId },
+            select: { telegramChatId: true },
+          });
+      const destination = notificationDestination(job, binding?.telegramChatId ?? null);
+      const hydrated = destination
+        ? await hydrateJob(database, now, {
+            ...job,
+            chatId: job.identity ? null : destination,
+          })
+        : null;
+      if (hydrated) claimed.push(hydrated);
+      else
+        await database.botNotificationJob.updateMany({
+          where: { id: job.id, claimToken: job.claimToken, status: 'PROCESSING' },
+          data: {
+            status: 'CANCELLED',
+            claimToken: null,
+            leaseExpiresAt: null,
+            lastErrorCode: 'SUPERSEDED_OR_ACCESS_REVOKED',
+          },
+        });
+    }
+  }
+  return claimed;
 }
 
 export async function ackNotificationJob(

@@ -371,7 +371,7 @@ describe('bot notification leases', () => {
       skipDuplicates: true,
     });
   });
-  it('returns only rows successfully claimed by this worker', async () => {
+  it('claims jobs without opening an interactive transaction on every poll', async () => {
     const tx = {
       telegramGroupBinding: {
         findUnique: vi.fn().mockResolvedValue({ telegramChatId: '-100777' }),
@@ -393,7 +393,7 @@ describe('bot notification leases', () => {
         }),
       },
     };
-    const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+    const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
     const jobs = await claimNotificationJobs(
       new Date('2026-08-19T10:00:00Z'),
       'worker',
@@ -403,15 +403,13 @@ describe('bot notification leases', () => {
     expect(tx.botNotificationJob.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ take: 5 }),
     );
-    expect(database.$transaction).toHaveBeenCalledWith(expect.any(Function), {
-      timeout: 30_000,
-    });
+    expect(database.$transaction).not.toHaveBeenCalled();
   });
 
   it('scopes a client worker to active client identities', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     const tx = { botNotificationJob: { findMany } };
-    const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+    const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
 
     await claimNotificationJobs(
       new Date('2026-08-19T10:00:00Z'),
@@ -550,7 +548,7 @@ describe('bot notification leases', () => {
       fineIntegration: { findUnique: vi.fn().mockResolvedValue(null) },
       vehicleEvent: { count: vi.fn().mockResolvedValue(0) },
     };
-    const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+    const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
 
     const [job] = await claimNotificationJobs(
       new Date('2026-08-27T20:00:00Z'),
@@ -619,7 +617,7 @@ describe('bot notification leases', () => {
       },
       fine: { findMany },
     };
-    const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+    const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
 
     const [job] = await claimNotificationJobs(
       new Date('2026-09-16T05:05:00.000Z'),
@@ -687,7 +685,7 @@ describe('bot notification leases', () => {
         }),
       },
     };
-    const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+    const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
 
     const [job] = await claimNotificationJobs(
       new Date('2026-09-07T09:00:00.000Z'),
@@ -750,7 +748,7 @@ describe('bot notification leases', () => {
         }),
       },
     };
-    const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+    const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
 
     const [job] = await claimNotificationJobs(
       new Date('2026-10-24T08:00:00Z'),
@@ -821,7 +819,7 @@ describe('bot notification leases', () => {
             .mockResolvedValueOnce({ mileageKm: 85_000, fuelLevelPercent: 80 }),
         },
       };
-      const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+      const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
 
       const [job] = await claimNotificationJobs(
         new Date('2026-09-10T08:31:00.000Z'),
@@ -889,7 +887,7 @@ describe('bot notification leases', () => {
       },
       vehicleEvent: { findFirst: vi.fn().mockResolvedValue(null) },
     };
-    const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+    const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
 
     const [job] = await claimNotificationJobs(
       new Date('2026-09-07T09:00:00Z'),
@@ -966,7 +964,7 @@ describe('bot notification leases', () => {
         }),
       },
     };
-    const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+    const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
 
     const [job] = await claimNotificationJobs(
       new Date('2026-10-25T12:00:01.000Z'),
@@ -1037,7 +1035,7 @@ describe('bot notification leases', () => {
       },
       vehicleEvent: { findFirst: vi.fn().mockResolvedValue(null) },
     };
-    const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+    const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
 
     const [job] = await claimNotificationJobs(
       new Date('2026-10-23T13:01:00Z'),
@@ -1097,7 +1095,7 @@ describe('bot notification leases', () => {
       rental: { findFirst: vi.fn().mockResolvedValue(null) },
       vehicleEvent: { findFirst: vi.fn().mockResolvedValue(null) },
     };
-    const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+    const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
 
     const [job] = await claimNotificationJobs(
       new Date('2026-11-07T09:41:00Z'),
@@ -1153,7 +1151,7 @@ describe('bot notification leases', () => {
         }),
       },
     };
-    const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+    const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
 
     const [job] = await claimNotificationJobs(
       new Date('2026-09-28T10:30:00Z'),
@@ -1307,7 +1305,7 @@ describe('bot notification leases', () => {
       },
       vehicleEvent: { findFirst: vi.fn().mockResolvedValue({ id: 'event-1' }) },
     };
-    const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+    const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
 
     const [claimed] = await claimNotificationJobs(
       new Date('2026-11-10T10:00:00.000Z'),
@@ -1379,7 +1377,7 @@ describe('bot notification leases', () => {
         },
         vehicleEvent: { findFirst: vi.fn().mockResolvedValue({ id: 'event-1' }) },
       };
-      const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+      const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
 
       await expect(
         claimNotificationJobs(new Date('2026-11-10T10:00:00.000Z'), 'worker', database as never),
@@ -1461,7 +1459,7 @@ describe('bot notification leases', () => {
           }),
         },
       };
-      const database = { $transaction: vi.fn(async (callback) => callback(tx)) };
+      const database = { ...tx, $transaction: vi.fn(async (callback) => callback(tx)) };
 
       const [claimed] = await claimNotificationJobs(
         new Date('2026-12-02T06:05:00.000Z'),
