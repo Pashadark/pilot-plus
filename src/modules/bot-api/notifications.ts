@@ -9,6 +9,7 @@ import {
   weeklyInspectionRequiredMedia,
 } from '@/modules/rentals/lease-to-own/weekly-inspection';
 import {
+  FUEL_READING_MAX_AGE_MS,
   isLowFuelLevel,
   FUEL_RECOVERY_PERCENT,
   selectFreshFuelReading,
@@ -321,18 +322,6 @@ export async function enqueueOperationalAlerts(now: Date, database = prisma) {
       select: {
         id: true,
         companyId: true,
-        positions: {
-          where: { provider: 'GLONASSSOFT' },
-          select: { id: true, recordedAt: true, fuelLevelPercent: true },
-          orderBy: [{ recordedAt: 'desc' as const }, { id: 'desc' as const }],
-          take: 1,
-        },
-        rentalOperations: {
-          where: { status: 'COMMITTED' as const, fuelLevelPercent: { not: null } },
-          select: { id: true, occurredAt: true, fuelLevelPercent: true },
-          orderBy: [{ occurredAt: 'desc' as const }, { id: 'desc' as const }],
-          take: 1,
-        },
         rentals: {
           where: { status: { in: ['CONFIRMED' as const, 'ACTIVE' as const] } },
           select: { id: true },
@@ -390,35 +379,51 @@ export async function enqueueOperationalAlerts(now: Date, database = prisma) {
   };
   const alerts: Alert[] = [];
 
-  // Fuel observations have their own selection: a newer GPS-only sample must not erase valid fuel.
-  const fuelVehicles = await database.vehicle.findMany({
-    where: { companyId: { in: companyIds }, archivedAt: null, isDemoImport: false },
-    select: {
-      id: true,
-      positions: {
-        where: {
-          provider: 'GLONASSSOFT',
-          fuelLevelPercent: { not: null },
-          recordedAt: { lte: now },
-        },
-        select: { id: true, recordedAt: true, fuelLevelPercent: true },
-        orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
-        take: 1,
-      },
-      rentalOperations: {
-        where: { status: 'COMMITTED', fuelLevelPercent: { not: null }, occurredAt: { lte: now } },
-        select: { id: true, occurredAt: true, fuelLevelPercent: true },
-        orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
-        take: 1,
-      },
-    },
-  });
-  const fuelByVehicle = new Map(fuelVehicles.map((vehicle) => [vehicle.id, vehicle]));
+  const freshReadingSince = new Date(now.getTime() - FUEL_READING_MAX_AGE_MS);
+  const readingsByVehicle = new Map(
+    await Promise.all(
+      vehicles.map(async (vehicle) => {
+        const [latestPosition, fuelPosition, fuelOperation] = await Promise.all([
+          database.vehiclePosition.findFirst({
+            where: {
+              vehicleId: vehicle.id,
+              provider: 'GLONASSSOFT',
+              recordedAt: { lte: now },
+            },
+            select: { id: true, recordedAt: true },
+            orderBy: [{ recordedAt: 'desc' as const }, { id: 'desc' as const }],
+          }),
+          database.vehiclePosition.findFirst({
+            where: {
+              vehicleId: vehicle.id,
+              provider: 'GLONASSSOFT',
+              fuelLevelPercent: { not: null },
+              recordedAt: { gte: freshReadingSince, lte: now },
+            },
+            select: { id: true, recordedAt: true, fuelLevelPercent: true },
+            orderBy: [{ recordedAt: 'desc' as const }, { id: 'desc' as const }],
+          }),
+          database.rentalOperation.findFirst({
+            where: {
+              companyId: vehicle.companyId,
+              vehicleId: vehicle.id,
+              status: 'COMMITTED',
+              fuelLevelPercent: { not: null },
+              occurredAt: { gte: freshReadingSince, lte: now },
+            },
+            select: { id: true, occurredAt: true, fuelLevelPercent: true },
+            orderBy: [{ occurredAt: 'desc' as const }, { id: 'desc' as const }],
+          }),
+        ]);
+        return [vehicle.id, { latestPosition, fuelPosition, fuelOperation }] as const;
+      }),
+    ),
+  );
   const lowFuelAlerts = await Promise.all(
     vehicles.map(async (vehicle): Promise<Alert | null> => {
-      const fuelVehicle = fuelByVehicle.get(vehicle.id);
-      const currentPosition = fuelVehicle?.positions[0] ?? null;
-      const currentOperation = fuelVehicle?.rentalOperations?.[0] ?? null;
+      const vehicleReadings = readingsByVehicle.get(vehicle.id);
+      const currentPosition = vehicleReadings?.fuelPosition ?? null;
+      const currentOperation = vehicleReadings?.fuelOperation ?? null;
       const reading = selectFreshFuelReading(
         [
           ...(currentPosition
@@ -488,7 +493,7 @@ export async function enqueueOperationalAlerts(now: Date, database = prisma) {
 
   for (const vehicle of vehicles) {
     const rentalId = vehicle.rentals[0]?.id;
-    const lastSignalAt = vehicle.positions[0]?.recordedAt ?? null;
+    const lastSignalAt = readingsByVehicle.get(vehicle.id)?.latestPosition?.recordedAt ?? null;
     const kind = classifyGpsSilence({
       isRented: Boolean(rentalId),
       silentForMs: lastSignalAt ? now.getTime() - lastSignalAt.getTime() : 365 * 24 * 60 * 60_000,

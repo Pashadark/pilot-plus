@@ -235,6 +235,10 @@ describe('bot notification leases', () => {
           },
         ]),
       },
+      vehiclePosition: {
+        findFirst: vi.fn().mockResolvedValue({ recordedAt: new Date('2026-09-07T02:00:00Z') }),
+      },
+      rentalOperation: { findFirst: vi.fn().mockResolvedValue(null) },
       rental: {
         findMany: vi.fn().mockResolvedValue([
           {
@@ -283,6 +287,14 @@ describe('bot notification leases', () => {
         where: expect.objectContaining({ status: { notIn: ['CANCELLED', 'ARCHIVED'] } }),
       }),
     );
+    for (const [args] of database.vehicle.findMany.mock.calls) {
+      expect(args).not.toMatchObject({
+        select: {
+          positions: expect.anything(),
+          rentalOperations: expect.anything(),
+        },
+      });
+    }
   });
 
   it('does not scan operational sources outside the 15-minute collection window', async () => {
@@ -331,9 +343,21 @@ describe('bot notification leases', () => {
         ]),
       },
       vehiclePosition: {
-        findFirst: vi.fn().mockResolvedValue({
-          id: 'position-last-full',
-          recordedAt: new Date('2026-09-07T08:00:00Z'),
+        findFirst: vi.fn().mockImplementation((args) => {
+          if (args.where.fuelLevelPercent?.not === null) {
+            return {
+              id: 'position-low',
+              recordedAt: new Date('2026-09-07T08:59:00Z'),
+              fuelLevelPercent: fuelLevel,
+            };
+          }
+          if (args.where.fuelLevelPercent?.gte === 30) {
+            return {
+              id: 'position-last-full',
+              recordedAt: new Date('2026-09-07T08:00:00Z'),
+            };
+          }
+          return { id: 'position-latest', recordedAt: new Date('2026-09-07T08:59:00Z') };
         }),
       },
       rentalOperation: { findFirst: vi.fn().mockResolvedValue(null) },
@@ -354,6 +378,17 @@ describe('bot notification leases', () => {
     expect(database.vehiclePosition.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ fuelLevelPercent: { gte: 30, lte: 100 } }),
+      }),
+    );
+    expect(database.vehiclePosition.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          fuelLevelPercent: { not: null },
+          recordedAt: {
+            gte: new Date('2026-09-06T09:00:00.000Z'),
+            lte: new Date('2026-09-07T09:00:00.000Z'),
+          },
+        }),
       }),
     );
 
