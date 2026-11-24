@@ -5,16 +5,16 @@ import { openAuthenticatedRoute } from './helpers/auth';
 test('гость перенаправляется на публичный экран входа', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole('heading', { name: 'Вход в СУПА ПРО' })).toBeVisible();
-  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
+  await expect(page.getByLabel('Логин')).toBeVisible();
   await expect(page.getByLabel('Пароль')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible();
 });
 
 test('форма сообщает локальные ошибки и доступна с клавиатуры', async ({ page }) => {
   await page.goto('/login');
-  const email = page.getByLabel('Email');
-  await expect(email).toBeFocused();
+  const login = page.getByLabel('Логин');
+  await expect(login).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Пароль')).toBeFocused();
   await page.keyboard.press('Tab');
@@ -36,8 +36,8 @@ test('экран входа использует сохранённую тёмн
   await page.goto('/login');
 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.getByRole('heading', { name: 'Вход в СУПА ПРО' })).toBeVisible();
-  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
+  await expect(page.getByLabel('Логин')).toBeVisible();
 });
 
 test('выход показывает одноразовое уведомление и очищает безопасный marker', async ({ page }) => {
