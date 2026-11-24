@@ -5,7 +5,7 @@
 The production Nginx site serves `deploy/supapro-maintenance.html` when the deployment flag
 `/run/supapro-maintenance.flag` exists or the active web upstream returns 502, 503, or 504.
 The document is fully self-contained and checks `/__supapro/ready` every five seconds. The
-deployment script installs the current document into `/opt/pilot-plus/shared/maintenance`, owns
+deployment script installs the current document into `/opt/pilot-plus/maintenance`, owns
 the flag lifecycle, and removes the flag on both success and rollback.
 
 Install or update the Nginx site as root:
@@ -19,8 +19,8 @@ systemctl reload nginx
 Verify the page without stopping PostgreSQL, Redis, bots, workers, or timers:
 
 ```bash
-install -d -o root -g root -m 0755 /opt/pilot-plus/shared/maintenance
-install -o root -g root -m 0644 deploy/supapro-maintenance.html /opt/pilot-plus/shared/maintenance/index.html
+install -d -o root -g root -m 0755 /opt/pilot-plus/maintenance
+install -o root -g root -m 0644 deploy/supapro-maintenance.html /opt/pilot-plus/maintenance/index.html
 install -o root -g root -m 0644 /dev/null /run/supapro-maintenance.flag
 curl --fail --silent --show-error https://supapro.ru/ | grep -F 'Обновляем систему'
 rm -f /run/supapro-maintenance.flag

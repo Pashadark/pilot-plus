@@ -71,7 +71,7 @@ describe('Next deployment versioning', () => {
     expect(nginx).toContain('proxy_pass http://supapro_backend;');
     expect(nginx).toContain('error_page 502 503 504 = /__supapro-maintenance.html;');
     expect(nginx).toContain('location = /__supapro-maintenance.html');
-    expect(nginx).toContain('alias /opt/pilot-plus/shared/maintenance/index.html;');
+    expect(nginx).toContain('alias /opt/pilot-plus/maintenance/index.html;');
     expect(nginx).not.toContain('try_files /index.html');
     expect(nginx).toContain('location = /__supapro/ready');
     expect(nginx).toContain('if (-f /run/supapro-maintenance.flag)');
@@ -110,7 +110,7 @@ describe('Next deployment versioning', () => {
     expect(deploy).toContain('grep -q "data-dpl-id=\\\"$NEXT_DEPLOYMENT_ID\\\""');
     expect(deploy).toContain('New Supa Pro slot did not become ready\" >&2; false;');
     expect(deploy).toContain('SUPAPRO_SKIP_BUILD');
-    expect(deploy).toContain('maintenance_dir=/opt/pilot-plus/shared/maintenance');
+    expect(deploy).toContain('maintenance_dir=/opt/pilot-plus/maintenance');
     expect(deploy).toContain('maintenance_flag=/run/supapro-maintenance.flag');
     expect(deploy).toContain('enable_maintenance()');
     expect(deploy).toContain('disable_maintenance()');
