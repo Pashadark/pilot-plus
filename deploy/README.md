@@ -1,5 +1,36 @@
 # Supa Pro production helpers
 
+## Graphite maintenance page for deployments and upstream failures
+
+The production Nginx site serves `deploy/supapro-maintenance.html` when the deployment flag
+`/run/supapro-maintenance.flag` exists or the active web upstream returns 502, 503, or 504.
+The document is fully self-contained and checks `/__supapro/ready` every five seconds. The
+deployment script installs the current document into `/opt/pilot-plus/shared/maintenance`, owns
+the flag lifecycle, and removes the flag on both success and rollback.
+
+Install or update the Nginx site as root:
+
+```bash
+install -o root -g root -m 0644 deploy/supapro-nginx-site.conf /etc/nginx/sites-available/supapro
+nginx -t
+systemctl reload nginx
+```
+
+Verify the page without stopping PostgreSQL, Redis, bots, workers, or timers:
+
+```bash
+install -d -o root -g root -m 0755 /opt/pilot-plus/shared/maintenance
+install -o root -g root -m 0644 deploy/supapro-maintenance.html /opt/pilot-plus/shared/maintenance/index.html
+install -o root -g root -m 0644 /dev/null /run/supapro-maintenance.flag
+curl --fail --silent --show-error https://supapro.ru/ | grep -F 'Обновляем систему'
+rm -f /run/supapro-maintenance.flag
+curl --fail --silent --show-error https://supapro.ru/login >/dev/null
+```
+
+Rollback the Nginx change by restoring the previous site file, running `nginx -t`, and reloading
+Nginx. Removing `/run/supapro-maintenance.flag` immediately restores normal proxying whenever the
+active upstream is healthy.
+
 ## Guarded service restart control
 
 This helper restarts only the active Supa Pro web slot, the GLONASSSoft worker, the staff
