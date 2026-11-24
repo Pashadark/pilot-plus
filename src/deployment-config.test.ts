@@ -114,12 +114,17 @@ describe('Next deployment versioning', () => {
     expect(deploy).toContain('maintenance_flag=/run/supapro-maintenance.flag');
     expect(deploy).toContain('enable_maintenance()');
     expect(deploy).toContain('disable_maintenance()');
+    expect(deploy).toContain('stop_active_web_for_build()');
+    expect(deploy).toContain('export NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=3072}');
     expect(deploy).toContain(
       'install -o root -g root -m 0644 "$release/deploy/supapro-maintenance.html" "$maintenance_page"',
     );
     expect(deploy).toContain('install -o root -g root -m 0644 /dev/null "$maintenance_flag"');
     expect(deploy).toContain('rm -f "$maintenance_flag"');
     expect(deploy.lastIndexOf('enable_maintenance')).toBeLessThan(
+      deploy.indexOf('npx prisma generate'),
+    );
+    expect(deploy.lastIndexOf('stop_active_web_for_build')).toBeLessThan(
       deploy.indexOf('npx prisma generate'),
     );
     expect(deploy.lastIndexOf('disable_maintenance')).toBeLessThan(

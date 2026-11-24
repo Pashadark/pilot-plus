@@ -75,6 +75,13 @@ disable_maintenance() {
   fi
 }
 
+stop_active_web_for_build() {
+  case "$active" in
+    blue|green) systemctl stop "supapro-web@$active.service" ;;
+    legacy) systemctl stop pilot-plus.service ;;
+  esac
+}
+
 cleanup() {
   disable_maintenance
   rm -f "$previous_upstream" "$candidate_upstream" "$previous_asset" "$candidate_asset" "$health_body" "$runtime_env_candidate"
@@ -102,6 +109,9 @@ rollback() {
       mv -Tf "$state_file.next" "$state_file"
       systemctl start "supapro-web@$active.service" >/dev/null 2>&1 || true
       ;;
+    legacy)
+      systemctl start pilot-plus.service >/dev/null 2>&1 || true
+      ;;
   esac
   systemctl stop "supapro-web@$target.service" >/dev/null 2>&1 || true
   cleanup
@@ -121,8 +131,10 @@ set -a
 set +a
 : "${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:?NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is required}"
 export NEXT_DEPLOYMENT_ID=${SUPAPRO_DEPLOYMENT_ID:-$(basename "$release")}
+export NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=3072}
 
 enable_maintenance
+stop_active_web_for_build
 cd "$release"
 if [[ "${SUPAPRO_SKIP_BUILD:-0}" != 1 ]]; then
   npx prisma generate --schema src/database/prisma/schema.prisma
