@@ -6,6 +6,21 @@
 .search input {background:transparent;border:0;outline:0;width:100%;font-size:13px;color:var(--color-text);}
 .action {display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid var(--color-border);border-radius:6px;background:var(--color-surface);font-size:13px;font-weight:600;cursor:pointer;}
 .action[data-primary=true] {background:#0067ff;color:white;border-color:#0067ff;}
+.summaryCards {display:grid;grid-template-columns:minmax(0,1.15fr) repeat(2,minmax(0,1fr));gap:12px;}
+.summaryCard {position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:14px;min-width:0;min-height:154px;overflow:hidden;padding:20px;border:1px solid var(--color-border);border-radius:var(--radius-lg);background:var(--color-surface);color:var(--color-text);text-decoration:none;}
+.summaryCard::after {content:'';position:absolute;right:0;bottom:0;left:0;height:3px;background:var(--color-border-strong);}
+.summaryCard[data-tone='primary']::after {background:var(--color-primary);}
+.summaryCard[data-tone='warning']::after {background:var(--color-warning);}
+.summaryIcon {display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--color-elevated);color:var(--color-text-secondary);font-size:20px;}
+.summaryCard[data-tone='primary'] .summaryIcon {background:var(--color-primary-soft);color:var(--color-primary);}
+.summaryCard[data-tone='warning'] .summaryIcon {background:var(--color-warning-soft);color:var(--color-warning);}
+.summaryBody {display:flex;min-width:0;flex-direction:column;align-items:flex-start;gap:5px;}
+.summaryLabel {font-size:11px;font-weight:700;letter-spacing:.12em;line-height:1.2;text-transform:uppercase;color:var(--color-text-secondary);}
+.summaryValue {font-size:clamp(25px,2.4vw,36px);font-weight:750;letter-spacing:-.04em;line-height:1.1;font-variant-numeric:tabular-nums;}
+.summaryName {max-width:100%;overflow:hidden;font-size:18px;font-weight:700;line-height:1.25;text-overflow:ellipsis;white-space:nowrap;}
+.summaryAmount {font-size:17px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;}
+.summaryMeta {font-size:12px;line-height:1.4;color:var(--color-text-secondary);}
+.summaryChevron {margin-top:2px;color:var(--color-text-secondary);}
 .week {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;}
 .day {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:126px;background:var(--color-surface);border:1px solid transparent;border-radius:6px;text-align:center;cursor:pointer;}
 .day small {color:var(--color-text-secondary);font-size:13px;}
@@ -45,5 +60,6 @@
 .payment[data-cancelled=true],.muted {color:var(--color-text-secondary);}
 .delivery {display:flex;align-items:center;gap:8px;font-size:12px;color:var(--color-text-secondary);background:none;border:0;text-align:left;cursor:pointer;}
 .delivery svg {color:#0067ff;width:20px;height:20px;flex-shrink:0;}
-@media(max-width:1100px){.heading{align-items:flex-start;flex-direction:column;gap:16px}.toolbar{width:100%;justify-content:flex-start}.search{max-width:none}.week{overflow-x:auto;grid-template-columns:repeat(7,minmax(104px,1fr))}.day{min-height:112px}}
-@media(prefers-reduced-motion:no-preference){.day,.action{transition:background-color .15s,border-color .15s}}
+@media(max-width:1100px){.heading{align-items:flex-start;flex-direction:column;gap:16px}.toolbar{width:100%;justify-content:flex-start}.search{max-width:none}.summaryCards{grid-template-columns:repeat(2,minmax(0,1fr))}.summaryCard:first-child{grid-column:1/-1}.week{overflow-x:auto;grid-template-columns:repeat(7,minmax(104px,1fr))}.day{min-height:112px}}
+@media(max-width:640px){.summaryCards{grid-template-columns:1fr}.summaryCard:first-child{grid-column:auto}.summaryCard{min-height:132px;padding:16px}.summaryValue{font-size:30px}.summaryIcon{width:40px;height:40px}.summaryName{white-space:normal}}
+@media(prefers-reduced-motion:no-preference){.day,.action,.summaryCard{transition:background-color .15s,border-color .15s,transform .15s}.summaryCard[href]:hover{border-color:var(--color-primary);transform:translateY(-1px)}}

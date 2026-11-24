@@ -146,6 +146,7 @@ export async function listFinesForCurrentUser(filters: FineListFilters) {
     where,
     select: {
       id: true,
+      clientId: true,
       status: true,
       discountExpiresAt: true,
       currentAmountMinor: true,
@@ -167,6 +168,7 @@ export async function listFinesForCurrentUser(filters: FineListFilters) {
     ...priorities,
     ...tolls.map((t) => ({
       id: t.id,
+      clientId: t.clientId ?? null,
       status: t.status,
       discountExpiresAt: null,
       currentAmountMinor: BigInt(t.currentAmountMinor),
@@ -382,6 +384,42 @@ export async function listFinesForCurrentUser(filters: FineListFilters) {
   fines.push(...tolls.filter((t) => allPageIds.includes(t.id)));
   fines.sort((a, b) => allPageIds.indexOf(a.id) - allPageIds.indexOf(b.id));
   const selectedRole = selectedCompanyId ? access.rolesByCompany[selectedCompanyId] : undefined;
+  const activeDebtsByClient = new Map<string, { count: number; amountMinor: bigint }>();
+  const clientNamesById = new Map(
+    clients.map((client) => [client.id, clientDisplayName(client)]),
+  );
+  for (const fine of priorities) {
+    if (
+      !fine.clientId ||
+      !clientNamesById.has(fine.clientId) ||
+      !['NEW', 'UNPAID', 'OVERDUE'].includes(fine.status)
+    ) {
+      continue;
+    }
+    const current = activeDebtsByClient.get(fine.clientId) ?? {
+      count: 0,
+      amountMinor: BigInt(0),
+    };
+    activeDebtsByClient.set(fine.clientId, {
+      count: current.count + 1,
+      amountMinor: current.amountMinor + fine.currentAmountMinor,
+    });
+  }
+  const topDebtorEntry = [...activeDebtsByClient.entries()].sort((left, right) =>
+    left[1].amountMinor === right[1].amountMinor
+      ? right[1].count - left[1].count
+      : left[1].amountMinor > right[1].amountMinor
+        ? -1
+        : 1,
+  )[0];
+  const topDebtor = topDebtorEntry
+    ? {
+        clientId: topDebtorEntry[0],
+        clientName: clientNamesById.get(topDebtorEntry[0]) ?? 'Клиент',
+        count: topDebtorEntry[1].count,
+        amountMinor: topDebtorEntry[1].amountMinor.toString(),
+      }
+    : undefined;
   const canManage = Boolean(
     selectedCompanyId &&
     (access.scope === 'SYSTEM' ||
@@ -442,6 +480,7 @@ export async function listFinesForCurrentUser(filters: FineListFilters) {
       ).toString(),
       urgentCount: urgentMetrics._count._all,
       urgentAmountMinor: BigInt(urgentMetrics._sum.currentAmountMinor ?? 0).toString(),
+      topDebtor,
       discountEndingSoonCount,
       bailiffRiskCount,
       tollCount: tolls.length,

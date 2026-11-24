@@ -7,6 +7,48 @@ import { describe, expect, it } from 'vitest';
 import { FinesPage } from './FinesPage';
 
 describe('FinesPage', () => {
+  it('renders the three live fines summary cards', () => {
+    render(
+      <FinesPage
+        companies={[{ id: 'company-a', name: 'Компания А' }]}
+        selectedCompanyId="company-a"
+        canSync={false}
+        summary={{
+          newCount: 0,
+          unpaidCount: 63,
+          unpaidAmountMinor: '7647500',
+          unassignedCount: 20,
+          urgentCount: 6,
+          urgentAmountMinor: '337500',
+          topDebtor: {
+            clientId: 'client-2',
+            clientName: 'Фурцев Кирилл Александрович',
+            count: 3,
+            amountMinor: '1056250',
+          },
+        }}
+        fines={[]}
+      />,
+    );
+
+    expect(within(screen.getByTestId('fines-summary-unpaid')).getByText('К оплате')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('fines-summary-unpaid')).getByText(/76\s475\s₽/u),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByTestId('fines-summary-top-debtor')).getByText(
+        'Фурцев Кирилл Александрович',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByTestId('fines-summary-top-debtor')).getByText(/10\s562,50\s₽/u),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByTestId('fines-summary-urgent')).getByText('Требуют внимания'),
+    ).toBeTruthy();
+    expect(within(screen.getByTestId('fines-summary-urgent')).getByText(/6 штрафов/u)).toBeTruthy();
+  });
+
   it('shows road debt in the unified fines table without fine payment or decree controls', () => {
     const markup = renderToStaticMarkup(
       <FinesPage

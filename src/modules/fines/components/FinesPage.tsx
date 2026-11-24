@@ -9,6 +9,7 @@ import {
   FiChevronDown,
   FiChevronLeft,
   FiChevronRight,
+  FiAlertTriangle,
   FiDownload,
   FiFileText,
   FiClock,
@@ -91,6 +92,12 @@ interface FinesPageProps {
     bailiffRiskCount?: number;
     tollCount?: number;
     tollAmountMinor?: string;
+    topDebtor?: {
+      clientId: string;
+      clientName: string;
+      count: number;
+      amountMinor: string;
+    };
   };
   fines: readonly FineItem[];
   companies: readonly { id: string; name: string }[];
@@ -123,6 +130,21 @@ function money(minor: string) {
     maximumFractionDigits: Number(BigInt(minor) % BigInt(100) !== BigInt(0)) ? 2 : 0,
   }).format(Number(BigInt(minor)) / 100);
 }
+
+function fineCountLabel(count: number) {
+  const lastTwo = count % 100;
+  const last = count % 10;
+  const noun =
+    lastTwo >= 11 && lastTwo <= 14
+      ? 'штрафов'
+      : last === 1
+        ? 'штраф'
+        : last >= 2 && last <= 4
+          ? 'штрафа'
+          : 'штрафов';
+  return `${count} ${noun}`;
+}
+
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('ru-RU', {
     dateStyle: 'medium',
@@ -395,6 +417,70 @@ export function FinesPage({
           <Link href={exportUrl(effectiveFilters)} className={styles.action} data-primary="true"><FiDownload aria-hidden/>Экспорт в Excel</Link>
         </form>
       </div>
+      <section className={styles.summaryCards} aria-label="Сводка неоплаченных штрафов">
+        <article
+          className={styles.summaryCard}
+          data-tone="primary"
+          data-testid="fines-summary-unpaid"
+        >
+          <span className={styles.summaryIcon} aria-hidden>
+            <FiFileText />
+          </span>
+          <div className={styles.summaryBody}>
+            <span className={styles.summaryLabel}>К оплате</span>
+            <strong className={styles.summaryValue}>{money(summary.unpaidAmountMinor)}</strong>
+            <span className={styles.summaryMeta}>
+              {fineCountLabel(summary.unpaidCount)} к оплате
+            </span>
+          </div>
+        </article>
+        {summary.topDebtor ? (
+          <Link
+            href={filterUrl({ ...effectiveFilters, clientId: summary.topDebtor.clientId }, 1)}
+            className={styles.summaryCard}
+            data-testid="fines-summary-top-debtor"
+          >
+            <span className={styles.summaryIcon} aria-hidden>
+              <FiUser />
+            </span>
+            <div className={styles.summaryBody}>
+              <span className={styles.summaryLabel}>Больше всего</span>
+              <strong className={styles.summaryName}>{summary.topDebtor.clientName}</strong>
+              <span className={styles.summaryAmount}>{money(summary.topDebtor.amountMinor)}</span>
+              <span className={styles.summaryMeta}>{fineCountLabel(summary.topDebtor.count)}</span>
+            </div>
+            <FiChevronRight className={styles.summaryChevron} aria-hidden />
+          </Link>
+        ) : (
+          <article className={styles.summaryCard} data-testid="fines-summary-top-debtor">
+            <span className={styles.summaryIcon} aria-hidden>
+              <FiUser />
+            </span>
+            <div className={styles.summaryBody}>
+              <span className={styles.summaryLabel}>Больше всего</span>
+              <strong className={styles.summaryName}>Нет данных</strong>
+              <span className={styles.summaryMeta}>Нет привязанных задолженностей</span>
+            </div>
+          </article>
+        )}
+        <article
+          className={styles.summaryCard}
+          data-tone="warning"
+          data-testid="fines-summary-urgent"
+        >
+          <span className={styles.summaryIcon} aria-hidden>
+            <FiAlertTriangle />
+          </span>
+          <div className={styles.summaryBody}>
+            <span className={styles.summaryLabel}>Требуют внимания</span>
+            <strong className={styles.summaryValue}>
+              {fineCountLabel(summary.urgentCount ?? 0)}
+            </strong>
+            <span className={styles.summaryAmount}>{money(summary.urgentAmountMinor ?? '0')}</span>
+            <span className={styles.summaryMeta}>Скидка истекает или есть риск приставов</span>
+          </div>
+        </article>
+      </section>
       {tollsUnavailable ? (
         <p
           role="status"

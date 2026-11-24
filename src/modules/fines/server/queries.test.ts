@@ -41,6 +41,69 @@ describe('fine queries', () => {
     });
   });
 
+  it('reports the client with the greatest active unpaid fine amount', async () => {
+    getFineAccessMock.mockResolvedValue({
+      scope: 'COMPANY',
+      companyIds: ['company-a'],
+      rolesByCompany: { 'company-a': 'COMPANY_ADMIN' },
+      user: { role: 'MEMBER' },
+    });
+    companyFindManyMock.mockResolvedValue([{ id: 'company-a', name: 'Компания А' }]);
+    clientFindManyMock.mockResolvedValue([
+      { id: 'client-1', firstName: 'Анна', middleName: null, lastName: 'Иванова' },
+      { id: 'client-2', firstName: 'Кирилл', middleName: 'Александрович', lastName: 'Фурцев' },
+    ]);
+    findManyMock
+      .mockResolvedValueOnce([
+        {
+          id: 'fine-1',
+          clientId: 'client-1',
+          status: 'UNPAID',
+          discountExpiresAt: null,
+          currentAmountMinor: BigInt(500000),
+          originalAmountMinor: BigInt(500000),
+          offenseAt: new Date('2026-11-01T10:00:00.000Z'),
+        },
+        {
+          id: 'fine-2',
+          clientId: 'client-2',
+          status: 'UNPAID',
+          discountExpiresAt: null,
+          currentAmountMinor: BigInt(700000),
+          originalAmountMinor: BigInt(700000),
+          offenseAt: new Date('2026-11-02T10:00:00.000Z'),
+        },
+        {
+          id: 'fine-3',
+          clientId: 'client-2',
+          status: 'OVERDUE',
+          discountExpiresAt: null,
+          currentAmountMinor: BigInt(356250),
+          originalAmountMinor: BigInt(356250),
+          offenseAt: new Date('2026-11-03T10:00:00.000Z'),
+        },
+        {
+          id: 'fine-paid',
+          clientId: 'client-1',
+          status: 'PAID',
+          discountExpiresAt: null,
+          currentAmountMinor: BigInt(5000000),
+          originalAmountMinor: BigInt(5000000),
+          offenseAt: new Date('2026-11-04T10:00:00.000Z'),
+        },
+      ])
+      .mockResolvedValueOnce([]);
+
+    const result = await listFinesForCurrentUser({ companyId: 'company-a' });
+
+    expect(result.summary.topDebtor).toEqual({
+      clientId: 'client-2',
+      clientName: 'Фурцев Кирилл Александрович',
+      count: 2,
+      amountMinor: '1056250',
+    });
+  });
+
   it('includes road debts in common pagination and totals, respects paid filter', async () => {
     getFineAccessMock.mockResolvedValue({
       scope: 'COMPANY',
