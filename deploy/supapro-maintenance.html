@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101014" />
+    <title>Обновление — СУПА ПРО</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --app-bg: #101014;
+        --app-surface: #252529;
+        --app-surface-2: #343438;
+        --text-primary: #ffffff;
+        --text-secondary: #aaaab2;
+        --text-tertiary: #707078;
+        --border-1: #343438;
+        --accent-blue: #0067ff;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        min-height: 100%;
+      }
+
+      body {
+        margin: 0;
+        background: var(--app-bg);
+        color: var(--text-primary);
+        font-family:
+          Inter,
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .page {
+        display: grid;
+        min-height: 100vh;
+        min-height: 100dvh;
+        grid-template-rows: 80px 1fr;
+      }
+
+      .brand-bar {
+        display: flex;
+        align-items: center;
+        border-bottom: 1px solid var(--border-1);
+        padding: 0 40px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .brand__mark {
+        display: grid;
+        width: 40px;
+        height: 40px;
+        flex: 0 0 40px;
+        place-items: center;
+        border-radius: 12px;
+        background: var(--accent-blue);
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: 900;
+      }
+
+      .brand__name {
+        font-size: 18px;
+        font-weight: 900;
+        letter-spacing: -0.025em;
+        line-height: 1.1;
+      }
+
+      .brand__descriptor {
+        margin-top: 4px;
+        color: var(--text-secondary);
+        font-size: 8px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        line-height: 1.2;
+        text-transform: uppercase;
+      }
+
+      main {
+        display: grid;
+        place-items: center;
+        padding: 48px 24px;
+      }
+
+      .maintenance {
+        width: min(680px, 100%);
+      }
+
+      .maintenance__status {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: #7fb0ff;
+        font-size: 11px;
+        font-weight: 750;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .maintenance__dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent-blue);
+        box-shadow: 0 0 0 6px rgb(0 103 255 / 0.14);
+        animation: pulse 1.8s ease-in-out infinite;
+      }
+
+      h1 {
+        margin: 22px 0 0;
+        font-size: clamp(40px, 7vw, 64px);
+        font-weight: 760;
+        letter-spacing: -0.055em;
+        line-height: 1;
+        text-wrap: balance;
+      }
+
+      .maintenance__copy {
+        max-width: 560px;
+        margin: 22px 0 0;
+        color: var(--text-secondary);
+        font-size: 16px;
+        line-height: 1.55;
+        text-wrap: pretty;
+      }
+
+      .progress {
+        margin-top: 40px;
+        border-radius: 20px;
+        background: var(--app-surface);
+        padding: 26px;
+      }
+
+      .progress__header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 24px;
+      }
+
+      .progress__label,
+      .progress__time-label {
+        color: var(--text-tertiary);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .progress__stage {
+        margin-top: 7px;
+        font-size: 18px;
+        font-weight: 720;
+        letter-spacing: -0.02em;
+      }
+
+      .progress__time {
+        margin-top: 7px;
+        font-size: 20px;
+        font-variant-numeric: tabular-nums;
+        font-weight: 720;
+        text-align: right;
+      }
+
+      .maintenance-progress {
+        position: relative;
+        height: 7px;
+        margin-top: 24px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: var(--app-surface-2);
+      }
+
+      .maintenance-progress__bar {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 38%;
+        border-radius: inherit;
+        background: var(--accent-blue);
+        animation: travel 1.65s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+      }
+
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 0.55;
+        }
+        50% {
+          opacity: 1;
+        }
+      }
+
+      @keyframes travel {
+        0% {
+          transform: translateX(-105%);
+        }
+        55% {
+          transform: translateX(165%);
+        }
+        100% {
+          transform: translateX(270%);
+        }
+      }
+
+      @media (max-width: 640px) {
+        .page {
+          grid-template-rows: 72px 1fr;
+        }
+
+        .brand-bar {
+          padding: 0 20px;
+        }
+
+        main {
+          padding: 40px 20px max(40px, env(safe-area-inset-bottom));
+        }
+
+        .progress {
+          margin-top: 32px;
+          padding: 22px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .maintenance__dot,
+        .maintenance-progress__bar {
+          animation: none;
+        }
+
+        .maintenance-progress__bar {
+          width: 55%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="brand-bar">
+        <div class="brand">
+          <span class="brand__mark">СП</span>
+          <div>
+            <div class="brand__name">СУПА ПРО</div>
+            <div class="brand__descriptor">Управление автопарком</div>
+          </div>
+        </div>
+      </header>
+
+      <main>
+        <section class="maintenance" aria-labelledby="maintenance-title">
+          <div class="maintenance__status">
+            <span class="maintenance__dot" aria-hidden="true"></span>
+            Техническое обновление
+          </div>
+          <h1 id="maintenance-title">Обновляем систему</h1>
+          <p class="maintenance__copy">
+            Сайт откроется автоматически, как только новая версия будет готова.
+          </p>
+
+          <div class="progress">
+            <div class="progress__header">
+              <div>
+                <div class="progress__label">Текущий статус</div>
+                <div class="progress__stage">Запускаем новую версию</div>
+              </div>
+              <div>
+                <div class="progress__time-label">Прошло</div>
+                <div class="progress__time" id="elapsed">00:00</div>
+              </div>
+            </div>
+            <div class="maintenance-progress" role="progressbar" aria-label="Обновление системы">
+              <span class="maintenance-progress__bar"></span>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      (() => {
+        const startedAt = Date.now();
+        const elapsed = document.getElementById('elapsed');
+
+        const updateElapsed = () => {
+          const totalSeconds = Math.floor((Date.now() - startedAt) / 1000);
+          const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+          const seconds = String(totalSeconds % 60).padStart(2, '0');
+          elapsed.textContent = `${minutes}:${seconds}`;
+        };
+
+        const checkReady = async () => {
+          try {
+            const response = await fetch('/__supapro/ready', {
+              cache: 'no-store',
+              redirect: 'manual',
+            });
+            if (response.status === 200) window.location.reload();
+          } catch {
+            // The maintenance screen remains useful while the upstream is unavailable.
+          }
+        };
+
+        updateElapsed();
+        setInterval(updateElapsed, 1000);
+        setInterval(checkReady, 5000);
+      })();
+    </script>
+  </body>
+</html>

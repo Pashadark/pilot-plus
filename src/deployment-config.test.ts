@@ -5,6 +5,20 @@ import { join } from 'node:path';
 import nextConfig from '../next.config';
 
 describe('Next deployment versioning', () => {
+  it('ships a self-contained Graphite maintenance document with automatic recovery', () => {
+    const page = readFileSync(join(process.cwd(), 'deploy/supapro-maintenance.html'), 'utf8');
+
+    expect(page).toContain('<title>Обновление — СУПА ПРО</title>');
+    expect(page).toContain('id="elapsed"');
+    expect(page).toContain("fetch('/__supapro/ready'");
+    expect(page).toContain('setInterval(checkReady, 5000)');
+    expect(page).toContain('window.location.reload()');
+    expect(page).toContain('@media (prefers-reduced-motion: reduce)');
+    expect(page).toContain('--app-bg: #101014');
+    expect(page).toContain('--accent-blue: #0067ff');
+    expect(page).not.toMatch(/<(?:link|img)\b|<script\b[^>]*\bsrc=/i);
+  });
+
   it('enables deployment skew protection for Server Actions', () => {
     expect(Object.hasOwn(nextConfig, 'deploymentId')).toBe(true);
     const source = readFileSync(join(process.cwd(), 'next.config.ts'), 'utf8');
