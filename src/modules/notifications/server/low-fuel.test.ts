@@ -24,17 +24,20 @@ import { listLowFuelNotifications, markLowFuelNotificationsRead } from './low-fu
 
 const now = new Date('2026-10-09T12:00:00Z');
 const observedAt = new Date('2026-10-09T11:00:00Z');
-function vehicle(fuel = 24) {
+function vehicle() {
   return {
     id: 'v1',
     companyId: 'c1',
     make: 'Kia',
     model: 'K5',
     registrationNumber: 'А001АА',
-    positions: [{ id: 'p1', recordedAt: observedAt, fuelLevelPercent: fuel }],
-    rentalOperations: [],
   };
 }
+
+let currentPosition: unknown;
+let currentOperation: unknown;
+let recoveryPosition: unknown;
+let recoveryOperation: unknown;
 
 describe('low fuel bell episodes', () => {
   beforeEach(() => {
@@ -42,8 +45,16 @@ describe('low fuel bell episodes', () => {
     mocks.session.mockResolvedValue({ user: { id: 'u1' } });
     mocks.member.mockResolvedValue({ companyId: 'c1' });
     mocks.vehicles.mockResolvedValue([vehicle()]);
-    mocks.position.mockResolvedValue(null);
-    mocks.operation.mockResolvedValue(null);
+    currentPosition = { id: 'p1', recordedAt: observedAt, fuelLevelPercent: 24 };
+    currentOperation = null;
+    recoveryPosition = null;
+    recoveryOperation = null;
+    mocks.position.mockImplementation((args) =>
+      args.where.recordedAt?.lte ? currentPosition : recoveryPosition,
+    );
+    mocks.operation.mockImplementation((args) =>
+      args.where.occurredAt?.lte ? currentOperation : recoveryOperation,
+    );
     mocks.receipts.mockResolvedValue([]);
   });
 
@@ -63,44 +74,59 @@ describe('low fuel bell episodes', () => {
         where: { companyId: 'c1', archivedAt: null, isDemoImport: false },
       }),
     );
-    mocks.vehicles.mockResolvedValue([
-      { ...vehicle(23), positions: [{ id: 'p2', recordedAt: now, fuelLevelPercent: 23 }] },
-    ]);
+    expect(mocks.vehicles.mock.calls[0]?.[0]).not.toMatchObject({
+      select: {
+        positions: expect.anything(),
+        rentalOperations: expect.anything(),
+      },
+    });
+    expect(mocks.position).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          vehicleId: 'v1',
+          provider: 'GLONASSSOFT',
+          recordedAt: {
+            gte: new Date('2026-10-08T12:00:00.000Z'),
+            lte: now,
+          },
+        }),
+        orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
+      }),
+    );
+    currentPosition = { id: 'p2', recordedAt: now, fuelLevelPercent: 23 };
     expect((await listLowFuelNotifications(now))[0].id).toBe(result[0].id);
   });
 
   it.each([25, 30, Number.NaN, -1, 101])(
     'does not alert for invalid or non-low fuel %s',
     async (fuel) => {
-      mocks.vehicles.mockResolvedValue([vehicle(fuel)]);
+      currentPosition = { id: 'p1', recordedAt: observedAt, fuelLevelPercent: fuel };
       expect(await listLowFuelNotifications(now)).toEqual([]);
-      expect(mocks.position).not.toHaveBeenCalled();
+      expect(mocks.position).toHaveBeenCalledTimes(1);
     },
   );
 
   it('rejects old signals but uses a newer committed operation', async () => {
-    const old = {
-      ...vehicle(),
-      positions: [{ id: 'old', recordedAt: new Date('2026-10-07T00:00:00Z'), fuelLevelPercent: 3 }],
+    currentPosition = {
+      id: 'old',
+      recordedAt: new Date('2026-10-07T00:00:00Z'),
+      fuelLevelPercent: 3,
     };
-    mocks.vehicles.mockResolvedValue([old]);
     expect(await listLowFuelNotifications(now)).toEqual([]);
-    mocks.vehicles.mockResolvedValue([
-      { ...old, rentalOperations: [{ id: 'op1', occurredAt: observedAt, fuelLevelPercent: 20 }] },
-    ]);
+    currentOperation = { id: 'op1', occurredAt: observedAt, fuelLevelPercent: 20 };
     expect(await listLowFuelNotifications(now)).toHaveLength(1);
   });
 
   it('starts a new episode at the latest recovery from either source and restores read state', async () => {
     const initial = (await listLowFuelNotifications(now))[0];
-    mocks.position.mockResolvedValue({
+    recoveryPosition = {
       id: 'recovery-p',
       recordedAt: new Date('2026-10-09T08:00:00Z'),
-    });
-    mocks.operation.mockResolvedValue({
+    };
+    recoveryOperation = {
       id: 'recovery-op',
       occurredAt: new Date('2026-10-09T09:00:00Z'),
-    });
+    };
     const recovered = (await listLowFuelNotifications(now))[0];
     expect(recovered.id).not.toBe(initial.id);
     mocks.receipts.mockResolvedValue([{ eventKey: recovered.id }]);

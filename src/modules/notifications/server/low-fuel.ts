@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { prisma } from '@/database/prisma/client';
 import {
+  FUEL_READING_MAX_AGE_MS,
   FUEL_RECOVERY_PERCENT,
   isLowFuelLevel,
   selectFreshFuelReading,
@@ -34,36 +35,54 @@ async function getLowFuelEpisodes(context: FuelContext, now: Date): Promise<Pilo
       make: true,
       model: true,
       registrationNumber: true,
-      positions: {
-        where: {
-          provider: 'GLONASSSOFT',
-          recordedAt: { lte: now },
-          fuelLevelPercent: { not: null },
-        },
-        select: { id: true, recordedAt: true, fuelLevelPercent: true },
-        orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
-        take: 1,
-      },
-      rentalOperations: {
-        where: { status: 'COMMITTED', occurredAt: { lte: now }, fuelLevelPercent: { not: null } },
-        select: { id: true, occurredAt: true, fuelLevelPercent: true },
-        orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
-        take: 1,
-      },
     },
   });
+  const freshReadingSince = new Date(now.getTime() - FUEL_READING_MAX_AGE_MS);
   const episodes = await Promise.all(
     vehicles.map(async (vehicle) => {
+      const [currentPosition, currentOperation] = await Promise.all([
+        prisma.vehiclePosition.findFirst({
+          where: {
+            vehicleId: vehicle.id,
+            provider: 'GLONASSSOFT',
+            recordedAt: { gte: freshReadingSince, lte: now },
+            fuelLevelPercent: { not: null },
+          },
+          select: { id: true, recordedAt: true, fuelLevelPercent: true },
+          orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
+        }),
+        prisma.rentalOperation.findFirst({
+          where: {
+            companyId: context.companyId,
+            vehicleId: vehicle.id,
+            status: 'COMMITTED',
+            occurredAt: { gte: freshReadingSince, lte: now },
+            fuelLevelPercent: { not: null },
+          },
+          select: { id: true, occurredAt: true, fuelLevelPercent: true },
+          orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+        }),
+      ]);
       const readings = [
-        ...vehicle.positions.map((position) => ({
-          fuelLevelPercent:
-            position.fuelLevelPercent === null ? null : Number(position.fuelLevelPercent),
-          observedAt: position.recordedAt,
-        })),
-        ...vehicle.rentalOperations.map((operation) => ({
-          fuelLevelPercent: operation.fuelLevelPercent,
-          observedAt: operation.occurredAt,
-        })),
+        ...(currentPosition
+          ? [
+              {
+                fuelLevelPercent:
+                  currentPosition.fuelLevelPercent === null
+                    ? null
+                    : Number(currentPosition.fuelLevelPercent),
+                observedAt: currentPosition.recordedAt,
+              },
+            ]
+          : []),
+        ...(currentOperation
+          ? [
+              {
+                fuelLevelPercent: currentOperation.fuelLevelPercent,
+                observedAt: currentOperation.occurredAt,
+              },
+            ]
+          : []),
       ];
       const reading = selectFreshFuelReading(readings, now);
       if (!reading || !isLowFuelLevel(reading.fuelLevelPercent)) return null;
