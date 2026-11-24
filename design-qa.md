@@ -69,6 +69,28 @@ Final verification passed on release `/opt/pilot-plus/releases/20261008-workday-
 
 final result: passed
 
+---
+
+# Graphite login design QA — 2026-11-25
+
+## Evidence
+
+- Source: `C:/Users/pasahdark/.codex/visualizations/2026/07/15/019f6750-4141-7fb0-906c-a92740c37323/graphite-login-v2.png`
+- Desktop implementation: `C:/Users/pasahdark/.codex/visualizations/2026/07/15/019f6750-4141-7fb0-906c-a92740c37323/graphite-login-implementation-desktop.png`
+- Mobile implementation: `C:/Users/pasahdark/.codex/visualizations/2026/07/15/019f6750-4141-7fb0-906c-a92740c37323/graphite-login-implementation-mobile.png`
+- Comparison viewport: 1600 × 900 CSS px, device scale 1, dark login state. Source and implementation are both 1600 × 900 pixels and were inspected together in one comparison input.
+
+## Comparison and fixes
+
+- Recreated the 37/63 graphite split, original СУПА ПРО lockup, operational headline, three compact capability cards, service status and left-aligned login form.
+- Kept the owner-requested button copy `Войти`; omitted the concept's extra secure-connection footer.
+- Pass 1 found the left heading wrapping to three lines, cards too tall and the form centred too far right. Fixed the heading wrap, compacted cards and shifted the form to the source position.
+- Pass 2 found the left content slightly high. Tightened card line height and aligned the block vertically with the source.
+- Mobile intentionally collapses to the approved lockup and form only; no marketing panel, console errors or horizontal overflow at 390 × 844.
+- Login validation, keyboard order and server action remain unchanged.
+
+final result: passed
+
 ## 2026-10-19 — Fines variant 2, deadline table
 
 - Reference: `C:/Users/pasahdark/.codex/generated_images/019f6750-4141-7fb0-906c-a92740c37323/exec-3a4036c6-8456-4026-bd1c-391234a88a42.png`.

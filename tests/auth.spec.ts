@@ -5,7 +5,7 @@ import { openAuthenticatedRoute } from './helpers/auth';
 test('гость перенаправляется на публичный экран входа', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Вход в систему' })).toBeVisible();
   await expect(page.getByLabel('Логин')).toBeVisible();
   await expect(page.getByLabel('Пароль')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible();
@@ -20,7 +20,7 @@ test('форма сообщает локальные ошибки и досту�
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Войти' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Введите корректный email')).toBeVisible();
+  await expect(page.getByText(/Введите логин: 3–32 символа/)).toBeVisible();
   await expect(page.getByText('Введите пароль')).toBeVisible();
 });
 
@@ -36,7 +36,7 @@ test('экран входа использует сохранённую тёмн
   await page.goto('/login');
 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Вход в систему' })).toBeVisible();
   await expect(page.getByLabel('Логин')).toBeVisible();
 });
 
