@@ -74,6 +74,8 @@ describe('Next deployment versioning', () => {
     expect(nginx).toContain('alias /opt/pilot-plus/maintenance/index.html;');
     expect(nginx).not.toContain('try_files /index.html');
     expect(nginx).toContain('location = /__supapro/ready');
+    expect(nginx).toContain('error_page 502 503 504 =425 /__supapro-not-ready;');
+    expect(nginx).toContain('location = /__supapro-not-ready');
     expect(nginx).toContain('if (-f /run/supapro-maintenance.flag)');
     expect(nginx).toContain('proxy_intercept_errors on;');
     expect(nginx).toContain('map $http_next_router_prefetch $supapro_background_prefetch');
