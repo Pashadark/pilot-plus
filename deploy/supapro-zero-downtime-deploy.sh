@@ -8,6 +8,9 @@ state_file=/opt/pilot-plus/shared/active-web-slot
 upstream_file=/etc/nginx/snippets/supapro-active-upstream.conf
 asset_file=/etc/nginx/snippets/supapro-active-assets.conf
 build_env=/etc/supapro-build.env
+maintenance_dir=/opt/pilot-plus/shared/maintenance
+maintenance_page="$maintenance_dir/index.html"
+maintenance_flag=/run/supapro-maintenance.flag
 DRAIN_SECONDS=${DRAIN_SECONDS:-130}
 
 usage() {
@@ -56,8 +59,24 @@ candidate_asset=$(mktemp)
 health_body=$(mktemp)
 runtime_env_candidate=$(mktemp)
 switched=0
+maintenance_enabled=0
+
+enable_maintenance() {
+  install -d -o root -g root -m 0755 "$maintenance_dir"
+  install -o root -g root -m 0644 "$release/deploy/supapro-maintenance.html" "$maintenance_page"
+  install -o root -g root -m 0644 /dev/null "$maintenance_flag"
+  maintenance_enabled=1
+}
+
+disable_maintenance() {
+  if [[ "$maintenance_enabled" == 1 ]]; then
+    rm -f "$maintenance_flag"
+    maintenance_enabled=0
+  fi
+}
 
 cleanup() {
+  disable_maintenance
   rm -f "$previous_upstream" "$candidate_upstream" "$previous_asset" "$candidate_asset" "$health_body" "$runtime_env_candidate"
 }
 
@@ -103,6 +122,7 @@ set +a
 : "${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:?NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is required}"
 export NEXT_DEPLOYMENT_ID=${SUPAPRO_DEPLOYMENT_ID:-$(basename "$release")}
 
+enable_maintenance
 cd "$release"
 if [[ "${SUPAPRO_SKIP_BUILD:-0}" != 1 ]]; then
   npx prisma generate --schema src/database/prisma/schema.prisma
@@ -166,6 +186,7 @@ printf '%s\n' "$target" >"$state_file.next"
 chown pilot-plus:pilot-plus "$state_file.next"
 mv -Tf "$state_file.next" "$state_file"
 
+disable_maintenance
 curl --fail --silent --show-error --max-time 5 https://supapro.ru/login >/dev/null
 sleep "$DRAIN_SECONDS"
 

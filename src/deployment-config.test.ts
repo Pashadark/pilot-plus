@@ -69,6 +69,12 @@ describe('Next deployment versioning', () => {
     expect(nginx).toContain('include /etc/nginx/snippets/supapro-active-upstream.conf;');
     expect(nginx).toContain('include /etc/nginx/snippets/supapro-active-assets.conf;');
     expect(nginx).toContain('proxy_pass http://supapro_backend;');
+    expect(nginx).toContain('error_page 502 503 504 = /__supapro-maintenance.html;');
+    expect(nginx).toContain('location = /__supapro-maintenance.html');
+    expect(nginx).toContain('root /opt/pilot-plus/shared/maintenance;');
+    expect(nginx).toContain('location = /__supapro/ready');
+    expect(nginx).toContain('if (-f /run/supapro-maintenance.flag)');
+    expect(nginx).toContain('proxy_intercept_errors on;');
     expect(nginx).toContain('map $http_next_router_prefetch $supapro_background_prefetch');
     expect(nginx).toContain('"1" 1;');
     expect(nginx).toContain('if ($supapro_background_prefetch)');
@@ -103,6 +109,21 @@ describe('Next deployment versioning', () => {
     expect(deploy).toContain('grep -q "data-dpl-id=\\\"$NEXT_DEPLOYMENT_ID\\\""');
     expect(deploy).toContain('New Supa Pro slot did not become ready\" >&2; false;');
     expect(deploy).toContain('SUPAPRO_SKIP_BUILD');
+    expect(deploy).toContain('maintenance_dir=/opt/pilot-plus/shared/maintenance');
+    expect(deploy).toContain('maintenance_flag=/run/supapro-maintenance.flag');
+    expect(deploy).toContain('enable_maintenance()');
+    expect(deploy).toContain('disable_maintenance()');
+    expect(deploy).toContain(
+      'install -o root -g root -m 0644 "$release/deploy/supapro-maintenance.html" "$maintenance_page"',
+    );
+    expect(deploy).toContain('install -o root -g root -m 0644 /dev/null "$maintenance_flag"');
+    expect(deploy).toContain('rm -f "$maintenance_flag"');
+    expect(deploy.lastIndexOf('enable_maintenance')).toBeLessThan(
+      deploy.indexOf('npx prisma generate'),
+    );
+    expect(deploy.lastIndexOf('disable_maintenance')).toBeLessThan(
+      deploy.indexOf('curl --fail --silent --show-error --max-time 5 https://supapro.ru/login'),
+    );
     expect(deploy).toContain('systemctl enable "supapro-web@$target.service"');
     expect(deploy).toContain('systemctl disable "supapro-web@$active.service"');
     expect(deploy).toContain('systemctl reload nginx');
