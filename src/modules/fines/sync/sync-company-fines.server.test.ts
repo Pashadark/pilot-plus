@@ -341,6 +341,25 @@ describe('production company fine sync', () => {
     );
   });
 
+  it('excludes cancelled rentals from automatic fine attribution', async () => {
+    findFine.mockResolvedValue(null);
+    findRentals.mockResolvedValue([]);
+
+    await syncCompanyFines('company-1');
+
+    expect(findRentals).toHaveBeenCalledWith({
+      where: {
+        companyId: 'company-1',
+        vehicleId: 'vehicle-1',
+        status: { not: 'CANCELLED' },
+        startsAt: { lte: normalizedFine.offenseAt },
+        endsAt: { gt: normalizedFine.offenseAt },
+      },
+      select: { id: true, clientId: true, startsAt: true, endsAt: true },
+      take: 2,
+    });
+  });
+
   it('reconciles the existing reservation when provider status or amount changes', async () => {
     findFine.mockResolvedValue({
       id: 'fine-db-1',
@@ -372,6 +391,49 @@ describe('production company fine sync', () => {
         status: 'UNPAID',
       }),
     );
+  });
+
+  it('keeps importing a fine when a legacy invalid deposit ledger cannot be reconciled', async () => {
+    findFine.mockResolvedValue({
+      id: 'fine-db-1',
+      vehicleId: 'vehicle-1',
+      rentalId: 'exact-rental',
+      clientId: 'exact-client',
+      assignmentSource: 'AUTO_EXACT',
+      status: 'UNPAID',
+    });
+    findRentals.mockResolvedValue([
+      {
+        id: 'exact-rental',
+        clientId: 'exact-client',
+        startsAt: new Date('2026-08-16T09:00:00.000Z'),
+        endsAt: new Date('2026-08-16T10:00:00.000Z'),
+      },
+    ]);
+    reconcileFine.mockRejectedValue(new Error('INVALID_DEPOSIT_LEDGER'));
+
+    await expect(syncCompanyFines('company-1')).resolves.toMatchObject({ ok: true });
+    expect(upsertFine).toHaveBeenCalled();
+    expect(updateIntegration).toHaveBeenLastCalledWith({
+      where: { companyId: 'company-1' },
+      data: { lastSuccessAt: expect.any(Date), lastErrorCode: null },
+      select: { id: true },
+    });
+  });
+
+  it('still fails the sync for unexpected deposit reconciliation errors', async () => {
+    findFine.mockResolvedValue({
+      id: 'fine-db-1',
+      vehicleId: 'vehicle-1',
+      rentalId: 'exact-rental',
+      clientId: 'exact-client',
+      assignmentSource: 'AUTO_EXACT',
+      status: 'UNPAID',
+    });
+    findRentals.mockResolvedValue([]);
+    reconcileFine.mockRejectedValue(new Error('database unavailable'));
+
+    await expect(syncCompanyFines('company-1')).rejects.toThrow('database unavailable');
   });
 
   it('does not replace an existing automatic assignment with an ambiguous result', async () => {

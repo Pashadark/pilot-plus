@@ -10,7 +10,6 @@ import {
   reconcileFineDepositReservation,
   reserveFineFromDeposit,
 } from '@/modules/deposits/server/fine-reservation';
-import { normalizeRegistrationNumber } from '@/modules/vehicles/manage/validation';
 import { blindIndex, decryptField } from '@/services/security/field-encryption';
 
 import { DriverHelperClient } from '../integrations/driver-helper/client';
@@ -22,6 +21,14 @@ import { selectFineAttribution } from './attribute-fine';
 import { syncCompanyFinesWithDependencies } from './sync-company-fines';
 
 const normalizedDocument = (value: string) => value.toUpperCase().replace(/[^0-9А-ЯA-Z]/gu, '');
+
+async function tolerateLegacyInvalidDepositLedger(operation: () => Promise<unknown>) {
+  try {
+    await operation();
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== 'INVALID_DEPOSIT_LEDGER') throw error;
+  }
+}
 
 function requiredKey(name: 'CLIENT_DATA_ENCRYPTION_KEY' | 'CLIENT_DATA_SEARCH_KEY') {
   const value = process.env[name];
@@ -144,6 +151,7 @@ export async function syncCompanyFines(companyId: string) {
                   where: {
                     companyId: tenantId,
                     vehicleId,
+                    status: { not: 'CANCELLED' },
                     startsAt: { lte: fine.offenseAt },
                     endsAt: { gt: fine.offenseAt },
                   },
@@ -274,25 +282,31 @@ export async function syncCompanyFines(companyId: string) {
               attribution.kind === 'MATCHED' &&
               ['NEW', 'UNPAID', 'OVERDUE'].includes(persistedStatus)
             ) {
-              await reserveFineFromDeposit(transaction, {
-                companyId: tenantId,
-                clientId: attribution.clientId,
-                rentalId: attribution.rentalId,
-                fineId: saved.id,
-                fineAmountMinor: fine.currentAmountMinor,
-                occurredAt: now,
-              });
+              await tolerateLegacyInvalidDepositLedger(() =>
+                reserveFineFromDeposit(transaction, {
+                  companyId: tenantId,
+                  clientId: attribution.clientId,
+                  rentalId: attribution.rentalId,
+                  fineId: saved.id,
+                  fineAmountMinor: fine.currentAmountMinor,
+                  occurredAt: now,
+                }),
+              );
             }
-            if (existing && !exactChanged && assignment.rentalId && assignment.clientId) {
-              await reconcileFineDepositReservation(transaction, {
-                companyId: tenantId,
-                clientId: assignment.clientId,
-                rentalId: assignment.rentalId,
-                fineId: saved.id,
-                fineAmountMinor: fine.currentAmountMinor,
-                status: persistedStatus,
-                occurredAt: now,
-              });
+            const assignedRentalId = assignment.rentalId;
+            const assignedClientId = assignment.clientId;
+            if (existing && !exactChanged && assignedRentalId && assignedClientId) {
+              await tolerateLegacyInvalidDepositLedger(() =>
+                reconcileFineDepositReservation(transaction, {
+                  companyId: tenantId,
+                  clientId: assignedClientId,
+                  rentalId: assignedRentalId,
+                  fineId: saved.id,
+                  fineAmountMinor: fine.currentAmountMinor,
+                  status: persistedStatus,
+                  occurredAt: now,
+                }),
+              );
             }
             return { created: !existing };
           },

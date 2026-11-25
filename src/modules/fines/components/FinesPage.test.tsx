@@ -216,6 +216,10 @@ describe('FinesPage', () => {
     );
     expect(markup).toContain('href="/fines/export.xlsx?companyId=company-a"');
     expect(markup).toContain('Скачать Excel');
+    expect(markup).toContain('data-testid="fines-toolbar-sync"');
+    expect(markup.indexOf('data-testid="fines-toolbar-sync"')).toBeLessThan(
+      markup.indexOf('href="/fines/export.xlsx?companyId=company-a"'),
+    );
     expect(markup).toContain('name="pageSize"');
     expect(markup).toContain('>50 на странице<');
     expect(markup).toContain('>100 на странице<');

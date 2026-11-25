@@ -414,6 +414,11 @@ export function FinesPage({
           <label className={styles.search}><FiSearch aria-hidden/><span className="sr-only">Поиск по всем штрафам и платным дорогам</span><input name="query" defaultValue={filters.query ?? ''} placeholder="Поиск по номеру, водителю, нарушению…" /></label>
           <button type="submit" className="sr-only">Найти</button>
           <button type="button" className={styles.action} aria-expanded={showFilters} onClick={() => setShowFilters(value => !value)}><FiSliders aria-hidden/>Фильтры</button>
+          {canSync && selectedCompanyId ? (
+            <button type="submit" formAction={syncFinesAction} className={styles.action} data-testid="fines-toolbar-sync">
+              <FiRefreshCw aria-hidden />Обновить штрафы
+            </button>
+          ) : null}
           <Link href={exportUrl(effectiveFilters)} className={styles.action} data-primary="true"><FiDownload aria-hidden/>Экспорт в Excel</Link>
         </form>
       </div>
@@ -610,14 +615,6 @@ export function FinesPage({
               </div>
             </details>
           </form>
-          {canSync && selectedCompanyId ? (
-            <form action={syncFinesAction} className="mt-4">
-              <input type="hidden" name="companyId" value={selectedCompanyId} />
-              <Button type="submit" variant="secondary" leadingIcon={<FiRefreshCw aria-hidden="true" />}>
-                Обновить штрафы
-              </Button>
-            </form>
-          ) : null}
         </CardContent>
       </Card>
       <section aria-label="Сроки скидок на ближайшие семь дней" className={styles.week}>
