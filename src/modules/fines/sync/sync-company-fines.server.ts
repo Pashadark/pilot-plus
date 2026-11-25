@@ -152,6 +152,7 @@ export async function syncCompanyFines(companyId: string) {
                     companyId: tenantId,
                     vehicleId,
                     status: { not: 'CANCELLED' },
+                    NOT: { contractNumber: { contains: '/SUPERSEDED-' } },
                     startsAt: { lte: fine.offenseAt },
                     endsAt: { gt: fine.offenseAt },
                   },

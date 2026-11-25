@@ -341,7 +341,7 @@ describe('production company fine sync', () => {
     );
   });
 
-  it('excludes cancelled rentals from automatic fine attribution', async () => {
+  it('excludes cancelled and superseded rentals from automatic fine attribution', async () => {
     findFine.mockResolvedValue(null);
     findRentals.mockResolvedValue([]);
 
@@ -352,6 +352,7 @@ describe('production company fine sync', () => {
         companyId: 'company-1',
         vehicleId: 'vehicle-1',
         status: { not: 'CANCELLED' },
+        NOT: { contractNumber: { contains: '/SUPERSEDED-' } },
         startsAt: { lte: normalizedFine.offenseAt },
         endsAt: { gt: normalizedFine.offenseAt },
       },
