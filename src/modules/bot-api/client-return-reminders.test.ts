@@ -53,6 +53,7 @@ describe('client return stages', () => {
         },
       };
       const result = await claimNotificationJobs(now, 'worker', {
+        ...tx,
         $transaction: async (callback: (value: typeof tx) => unknown) => callback(tx),
       } as never);
       expect(result).toEqual([]);

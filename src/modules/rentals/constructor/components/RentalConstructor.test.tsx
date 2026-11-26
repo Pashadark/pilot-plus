@@ -103,7 +103,7 @@ describe('RentalConstructor', () => {
     expect(screen.getByRole('heading', { name: 'Новый клиент и договор' })).toBeTruthy();
     expect(screen.getAllByTestId('constructor-section')).toHaveLength(7);
     expect(screen.getAllByText('Щапова Анна Петровна').length).toBeGreaterThan(0);
-    expect(screen.getByText('Москва')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Общие данные/ })).toBeTruthy();
   });
 
   it('moves between sections without leaving the page and transfers focus', async () => {

@@ -45,6 +45,7 @@ it('hydrates extension without mileage or fuel, with dates, amount and escaped n
     },
   };
   const [job] = await claimNotificationJobs(new Date(), 'w', {
+    ...tx,
     $transaction: async (work: (arg: typeof tx) => unknown) => work(tx),
   } as never);
   const payload = job.payload as { message: string; parseMode: string };
