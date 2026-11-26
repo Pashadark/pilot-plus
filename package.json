@@ -11,6 +11,7 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.ts\" \"*.{json,md,ts,mjs,yaml}\"",
     "test:unit": "vitest run",
     "test:unit:watch": "vitest",
+    "test:bot-visuals": "vitest run scripts/validate-bot-event-visuals.test.ts",
     "db:seed": "tsx src/database/prisma/seed.ts",
     "db:preflight:maintenance": "tsx scripts/maintenance-migration-preflight.ts",
     "db:migrate:fresh:verify": "tsx scripts/verify-fresh-migrations.ts",
