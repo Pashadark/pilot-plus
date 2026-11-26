@@ -1,12 +1,14 @@
 import asyncio
 from html import escape
 from aiogram.exceptions import TelegramBadRequest
+from aiogram.types import LinkPreviewOptions
 from bot.keyboards.client import client_main_menu
 from bot.keyboards.notifications import notification_actions
 
 
 _SUMMARY_CACHE: dict[tuple[str, str], dict] = {}
 _SUMMARY_CACHE_LIMIT = 64
+_EVENT_PREVIEW_PREFIX = "https://supapro.ru/bot-events/v1/"
 
 
 def remember_digest(target: int | str, payload: dict) -> None:
@@ -100,9 +102,24 @@ async def send_notification(bot, target, job: dict) -> None:
         kwargs["parse_mode"] = parse_mode
     if markup:
         kwargs["reply_markup"] = markup
+    preview_url = payload.get("previewUrl")
+    if isinstance(preview_url, str) and preview_url.startswith(_EVENT_PREVIEW_PREFIX):
+        kwargs["link_preview_options"] = LinkPreviewOptions(
+            url=preview_url,
+            prefer_large_media=True,
+            show_above_text=True,
+        )
     try:
         await bot.send_message(target, text, **kwargs)
     except TelegramBadRequest:
+        if "link_preview_options" in kwargs:
+            kwargs.pop("link_preview_options", None)
+            try:
+                await bot.send_message(target, text, **kwargs)
+                return
+            except TelegramBadRequest:
+                if not markup:
+                    raise
         if not markup:
             raise
         kwargs.pop("reply_markup", None)

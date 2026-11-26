@@ -165,6 +165,70 @@ async def test_html_notification_delivers_allow_listed_actions_as_inline_keyboar
 
 
 @pytest.mark.asyncio
+async def test_group_notification_renders_a_large_preview_above_the_text():
+    bot = AsyncMock()
+
+    await send_notification(bot, -100777, {
+        "template": "OPERATIONAL_ALERT",
+        "payload": {
+            "message": "🚨 <b>Превышение скорости</b>",
+            "parseMode": "HTML",
+            "previewUrl": "https://supapro.ru/bot-events/v1/speeding.png",
+        },
+    })
+
+    preview = bot.send_message.await_args.kwargs["link_preview_options"]
+    assert preview.url == "https://supapro.ru/bot-events/v1/speeding.png"
+    assert preview.prefer_large_media is True
+    assert preview.show_above_text is True
+
+
+@pytest.mark.asyncio
+async def test_notification_ignores_a_preview_outside_the_supapro_event_asset_path():
+    bot = AsyncMock()
+
+    await send_notification(bot, -100777, {
+        "template": "OPERATIONAL_ALERT",
+        "payload": {
+            "message": "Событие",
+            "previewUrl": "https://example.com/untrusted.png",
+        },
+    })
+
+    assert "link_preview_options" not in bot.send_message.await_args.kwargs
+
+
+@pytest.mark.asyncio
+async def test_notification_retries_without_preview_and_keeps_the_keyboard():
+    bot = AsyncMock()
+    bot.send_message.side_effect = [
+        TelegramBadRequest(
+            method=SendMessage(chat_id=-100777, text="Сервис"),
+            message="Bad Request: failed to get HTTP URL content",
+        ),
+        None,
+    ]
+
+    await send_notification(bot, -100777, {
+        "template": "OPERATIONAL_ALERT",
+        "payload": {
+            "message": "🔧 <b>Автомобиль в сервисе</b>",
+            "parseMode": "HTML",
+            "previewUrl": "https://supapro.ru/bot-events/v1/service-center.png",
+            "actions": [
+                {"type": "map_url", "label": "🗺 Карта", "url": "https://supapro.ru/map"},
+            ],
+        },
+    })
+
+    first, second = bot.send_message.await_args_list
+    assert "link_preview_options" in first.kwargs
+    assert "link_preview_options" not in second.kwargs
+    assert second.kwargs["reply_markup"] is first.kwargs["reply_markup"]
+    assert second.args == first.args
+
+
+@pytest.mark.asyncio
 async def test_html_notification_retries_without_keyboard_after_telegram_rejects_markup():
     bot = AsyncMock()
     bot.send_message.side_effect = [
