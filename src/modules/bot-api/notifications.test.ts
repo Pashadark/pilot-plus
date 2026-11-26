@@ -593,6 +593,7 @@ describe('bot notification leases', () => {
 
     expect(job.payload).toMatchObject({
       parseMode: 'HTML',
+      previewUrl: 'https://supapro.ru/bot-events/v1/digest-totals.png',
       digestDate: '2026-08-27',
       digestParts: {
         critical: { message: expect.stringContaining('Статус парка') },
@@ -862,7 +863,13 @@ describe('bot notification leases', () => {
         database as never,
       );
 
-      expect(job.payload).toMatchObject({ parseMode: 'HTML' });
+      expect(job.payload).toMatchObject({
+        parseMode: 'HTML',
+        previewUrl:
+          kind === 'HANDOVER'
+            ? 'https://supapro.ru/bot-events/v1/rental-started.png'
+            : 'https://supapro.ru/bot-events/v1/rental-finished.png',
+      });
       const message = (job.payload as { message: string }).message;
       expect(message).toContain(title);
       expect(message.replaceAll('\u00a0', ' ')).toContain(mileageLine);
@@ -930,7 +937,10 @@ describe('bot notification leases', () => {
       database as never,
     );
 
-    expect(job.payload).toMatchObject({ parseMode: 'HTML' });
+    expect(job.payload).toMatchObject({
+      parseMode: 'HTML',
+      previewUrl: 'https://supapro.ru/bot-events/v1/return-overdue.png',
+    });
     expect((job.payload as { message: string }).message).toContain(
       'Возврат просрочен более чем на 2 часа',
     );
@@ -1508,11 +1518,13 @@ describe('bot notification leases', () => {
       expect((claimed.payload as { message: string }).message).toContain('85 000 ₽');
       if (client) {
         expect(claimed.payload).toMatchObject({ parseMode: 'HTML', clientMenu: true });
+        expect(claimed.payload).not.toHaveProperty('previewUrl');
         expect(claimed.payload).not.toHaveProperty('actions');
       } else {
         expect((claimed.payload as { message: string }).message).toContain('+7 900 000-00-00');
         expect(claimed.payload).toMatchObject({
           parseMode: 'HTML',
+          previewUrl: 'https://supapro.ru/bot-events/v1/lease-payment.png',
           actions: [expect.objectContaining({ type: 'contract_url', label: '📄 Открыть договор' })],
         });
       }

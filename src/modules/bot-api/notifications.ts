@@ -45,10 +45,36 @@ import { returnReminderStage } from './client-return-reminders';
 import { notificationDestination } from './notification-routing';
 import { findDueLeasePayment, formatLeasePaymentReminderMessage } from './lease-payment-reminders';
 import type { BotIdentityContext } from './queries';
+import { groupEventVisualUrl } from './event-visuals';
 
 type ClaimDb = Prisma.TransactionClient;
 type UpdateDb = Pick<typeof prisma, 'botNotificationJob'>;
 const LEASE_MS = 60_000;
+
+function withGroupEventVisual<
+  T extends { template: string; payload: unknown },
+  S extends { template: string; payload: unknown },
+>(hydrated: T, source: S): T {
+  const sourcePayload =
+    typeof source.payload === 'object' && source.payload !== null
+      ? (source.payload as Record<string, unknown>)
+      : {};
+  const previewUrl = groupEventVisualUrl({
+    template: source.template,
+    kind: typeof sourcePayload.kind === 'string' ? sourcePayload.kind : null,
+    part: typeof sourcePayload.part === 'string' ? sourcePayload.part : null,
+  });
+  if (!previewUrl || typeof hydrated.payload !== 'object' || hydrated.payload === null) {
+    return hydrated;
+  }
+  return {
+    ...hydrated,
+    payload: {
+      ...(hydrated.payload as Record<string, unknown>),
+      previewUrl,
+    },
+  };
+}
 
 function vehicleTitle(vehicle: { make: string | null; modelName: string | null; model: string }) {
   return `${vehicle.make ?? ''} ${vehicle.modelName ?? vehicle.model}`.trim();
@@ -2251,7 +2277,7 @@ export async function claimNotificationJobs(
             chatId: job.identity ? null : destination,
           })
         : null;
-      if (hydrated) claimed.push(hydrated);
+      if (hydrated) claimed.push(withGroupEventVisual(hydrated, job));
       else
         await database.botNotificationJob.updateMany({
           where: { id: job.id, claimToken: job.claimToken, status: 'PROCESSING' },
