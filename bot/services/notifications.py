@@ -1,7 +1,6 @@
 import asyncio
 from html import escape
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import LinkPreviewOptions
 from bot.keyboards.client import client_main_menu
 from bot.keyboards.notifications import notification_actions
 
@@ -9,6 +8,7 @@ from bot.keyboards.notifications import notification_actions
 _SUMMARY_CACHE: dict[tuple[str, str], dict] = {}
 _SUMMARY_CACHE_LIMIT = 64
 _EVENT_PREVIEW_PREFIX = "https://supapro.ru/bot-events/v1/"
+_TELEGRAM_CAPTION_LIMIT = 1024
 
 
 def remember_digest(target: int | str, payload: dict) -> None:
@@ -88,6 +88,21 @@ def notification_content(job: dict) -> tuple[str, str | None]:
     return escape(message), None
 
 
+async def _send_text_notification(bot, target, text, parse_mode, markup) -> None:
+    kwargs = {}
+    if parse_mode:
+        kwargs["parse_mode"] = parse_mode
+    if markup:
+        kwargs["reply_markup"] = markup
+    try:
+        await bot.send_message(target, text, **kwargs)
+    except TelegramBadRequest:
+        if not markup:
+            raise
+        kwargs.pop("reply_markup", None)
+        await bot.send_message(target, text, **kwargs)
+
+
 async def send_notification(bot, target, job: dict) -> None:
     text, parse_mode = notification_content(job)
     payload = job.get("payload") or {}
@@ -97,33 +112,36 @@ async def send_notification(bot, target, job: dict) -> None:
         if payload.get("clientMenu") is True
         else notification_actions(payload.get("actions"))
     )
-    kwargs = {}
-    if parse_mode:
-        kwargs["parse_mode"] = parse_mode
-    if markup:
-        kwargs["reply_markup"] = markup
     preview_url = payload.get("previewUrl")
-    if isinstance(preview_url, str) and preview_url.startswith(_EVENT_PREVIEW_PREFIX):
-        kwargs["link_preview_options"] = LinkPreviewOptions(
-            url=preview_url,
-            prefer_large_media=True,
-            show_above_text=True,
-        )
-    try:
-        await bot.send_message(target, text, **kwargs)
-    except TelegramBadRequest:
-        if "link_preview_options" in kwargs:
-            kwargs.pop("link_preview_options", None)
+    trusted_photo = (
+        preview_url
+        if isinstance(preview_url, str) and preview_url.startswith(_EVENT_PREVIEW_PREFIX)
+        else None
+    )
+
+    if trusted_photo:
+        caption_fits = len(text.encode("utf-16-le")) // 2 <= _TELEGRAM_CAPTION_LIMIT
+        if caption_fits:
+            photo_kwargs = {"photo": trusted_photo, "caption": text}
+            if parse_mode:
+                photo_kwargs["parse_mode"] = parse_mode
+            if markup:
+                photo_kwargs["reply_markup"] = markup
             try:
-                await bot.send_message(target, text, **kwargs)
+                await bot.send_photo(target, **photo_kwargs)
                 return
             except TelegramBadRequest:
-                if not markup:
-                    raise
-        if not markup:
-            raise
-        kwargs.pop("reply_markup", None)
-        await bot.send_message(target, text, **kwargs)
+                pass
+        else:
+            try:
+                await bot.send_photo(target, photo=trusted_photo)
+            except TelegramBadRequest:
+                pass
+            else:
+                await _send_text_notification(bot, target, text, parse_mode, markup)
+                return
+
+    await _send_text_notification(bot, target, text, parse_mode, markup)
 
 
 async def notification_worker(bot, api, stop_event: asyncio.Event, staff_chat_id: int | None = None, worker_id: str = "supa-pro-bot", audience: str = "STAFF") -> None:

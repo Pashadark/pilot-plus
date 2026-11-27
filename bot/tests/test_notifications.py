@@ -2,7 +2,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.methods import SendMessage
+from aiogram.methods import SendMessage, SendPhoto
 import bot.services.notifications as notifications
 
 from bot.services.notifications import notification_worker
@@ -165,7 +165,7 @@ async def test_html_notification_delivers_allow_listed_actions_as_inline_keyboar
 
 
 @pytest.mark.asyncio
-async def test_group_notification_renders_a_large_preview_above_the_text():
+async def test_group_notification_sends_the_event_visual_as_a_photo_with_caption():
     bot = AsyncMock()
 
     await send_notification(bot, -100777, {
@@ -177,10 +177,13 @@ async def test_group_notification_renders_a_large_preview_above_the_text():
         },
     })
 
-    preview = bot.send_message.await_args.kwargs["link_preview_options"]
-    assert preview.url == "https://supapro.ru/bot-events/v1/speeding.png"
-    assert preview.prefer_large_media is True
-    assert preview.show_above_text is True
+    bot.send_photo.assert_awaited_once_with(
+        -100777,
+        photo="https://supapro.ru/bot-events/v1/speeding.png",
+        caption="🚨 <b>Превышение скорости</b>",
+        parse_mode="HTML",
+    )
+    bot.send_message.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -195,16 +198,81 @@ async def test_notification_ignores_a_preview_outside_the_supapro_event_asset_pa
         },
     })
 
-    assert "link_preview_options" not in bot.send_message.await_args.kwargs
+    bot.send_photo.assert_not_awaited()
+    bot.send_message.assert_awaited_once_with(-100777, "Событие")
 
 
 @pytest.mark.asyncio
-async def test_notification_retries_without_preview_and_keeps_the_keyboard():
+async def test_notification_retries_as_text_when_telegram_rejects_the_photo():
     bot = AsyncMock()
+    bot.send_photo.side_effect = TelegramBadRequest(
+        method=SendPhoto(
+            chat_id=-100777,
+            photo="https://supapro.ru/bot-events/v1/service-center.png",
+        ),
+        message="Bad Request: failed to get HTTP URL content",
+    )
+    bot.send_message.side_effect = [
+        None,
+    ]
+
+    await send_notification(bot, -100777, {
+        "template": "OPERATIONAL_ALERT",
+        "payload": {
+            "message": "🔧 <b>Автомобиль в сервисе</b>",
+            "parseMode": "HTML",
+            "previewUrl": "https://supapro.ru/bot-events/v1/service-center.png",
+            "actions": [
+                {"type": "map_url", "label": "🗺 Карта", "url": "https://supapro.ru/map"},
+            ],
+        },
+    })
+
+    photo_kwargs = bot.send_photo.await_args.kwargs
+    message_kwargs = bot.send_message.await_args.kwargs
+    assert photo_kwargs["photo"] == "https://supapro.ru/bot-events/v1/service-center.png"
+    assert photo_kwargs["reply_markup"] is message_kwargs["reply_markup"]
+    assert bot.send_message.await_args.args == (
+        -100777,
+        "🔧 <b>Автомобиль в сервисе</b>",
+    )
+    assert message_kwargs["parse_mode"] == "HTML"
+
+
+@pytest.mark.asyncio
+async def test_notification_sends_long_text_after_a_standalone_photo():
+    bot = AsyncMock()
+    message = "А" * 1025
+
+    await send_notification(bot, -100777, {
+        "template": "DAILY_UNPAID_FINES",
+        "payload": {
+            "message": message,
+            "previewUrl": "https://supapro.ru/bot-events/v1/unpaid-fines.png",
+        },
+    })
+
+    bot.send_photo.assert_awaited_once_with(
+        -100777,
+        photo="https://supapro.ru/bot-events/v1/unpaid-fines.png",
+    )
+    bot.send_message.assert_awaited_once_with(-100777, message)
+
+
+@pytest.mark.asyncio
+async def test_notification_retries_without_keyboard_after_photo_and_markup_are_rejected():
+    bot = AsyncMock()
+    bot.send_photo.side_effect = TelegramBadRequest(
+        method=SendPhoto(
+            chat_id=-100777,
+            photo="https://supapro.ru/bot-events/v1/service-center.png",
+        ),
+        message="Bad Request: failed to get HTTP URL content",
+    )
     bot.send_message.side_effect = [
         TelegramBadRequest(
             method=SendMessage(chat_id=-100777, text="Сервис"),
-            message="Bad Request: failed to get HTTP URL content",
+            message="Bad Request: wrong HTTP URL specified",
         ),
         None,
     ]
@@ -221,11 +289,11 @@ async def test_notification_retries_without_preview_and_keeps_the_keyboard():
         },
     })
 
+    assert bot.send_message.await_count == 2
     first, second = bot.send_message.await_args_list
-    assert "link_preview_options" in first.kwargs
-    assert "link_preview_options" not in second.kwargs
-    assert second.kwargs["reply_markup"] is first.kwargs["reply_markup"]
-    assert second.args == first.args
+    assert first.kwargs["reply_markup"] is not None
+    assert second.args == (-100777, "🔧 <b>Автомобиль в сервисе</b>")
+    assert second.kwargs == {"parse_mode": "HTML"}
 
 
 @pytest.mark.asyncio
