@@ -31,6 +31,25 @@ Rollback the Nginx change by restoring the previous site file, running `nginx -t
 Nginx. Removing `/run/supapro-maintenance.flag` immediately restores normal proxying whenever the
 active upstream is healthy.
 
+## Telegram alerts for updates and outages
+
+The site watchdog checks the real `/login` page every 30 seconds. It requires the deployment marker,
+so an Nginx maintenance response is not mistaken for a healthy application. One failed probe is
+ignored; the second consecutive failure sends a photo alert to the staff group. Maintenance and
+recovery are also sent as photo messages, with transition state stored outside the release.
+
+Install it as root after deploying a release that contains the three site-status images:
+
+```bash
+bash deploy/install-site-watch.sh /opt/pilot-plus/current
+systemctl status supapro-site-watch.timer
+systemctl start supapro-site-watch.service
+```
+
+The notifier reads the existing `/etc/pilot-plus-bot.env` and never depends on the Next.js API, so
+it can report an outage while the site itself is unavailable. The blue-green deployment helper calls
+the same notifier immediately before maintenance and after the new slot passes its health check.
+
 ## Guarded service restart control
 
 This helper restarts only the active Supa Pro web slot, the GLONASSSoft worker, the staff

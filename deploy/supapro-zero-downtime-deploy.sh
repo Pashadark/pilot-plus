@@ -11,6 +11,7 @@ build_env=/etc/supapro-build.env
 maintenance_dir=/opt/pilot-plus/maintenance
 maintenance_page="$maintenance_dir/index.html"
 maintenance_flag=/run/supapro-maintenance.flag
+site_notifier=/usr/local/sbin/supapro-site-status
 DRAIN_SECONDS=${DRAIN_SECONDS:-130}
 
 usage() {
@@ -82,6 +83,12 @@ stop_active_web_for_build() {
   esac
 }
 
+notify_site() {
+  if [[ -x "$site_notifier" ]]; then
+    "$site_notifier" notify "$1" >/dev/null 2>&1 || true
+  fi
+}
+
 cleanup() {
   disable_maintenance
   rm -f "$previous_upstream" "$candidate_upstream" "$previous_asset" "$candidate_asset" "$health_body" "$runtime_env_candidate"
@@ -115,6 +122,9 @@ rollback() {
   esac
   systemctl stop "supapro-web@$target.service" >/dev/null 2>&1 || true
   cleanup
+  if curl --fail --silent --show-error --max-time 5 https://supapro.ru/login >/dev/null; then
+    notify_site recovered
+  fi
   exit "$exit_code"
 }
 
@@ -134,6 +144,7 @@ export NEXT_DEPLOYMENT_ID=${SUPAPRO_DEPLOYMENT_ID:-$(basename "$release")}
 export NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=3072}
 
 enable_maintenance
+notify_site updating
 stop_active_web_for_build
 cd "$release"
 if [[ "${SUPAPRO_SKIP_BUILD:-0}" != 1 ]]; then
@@ -200,6 +211,7 @@ mv -Tf "$state_file.next" "$state_file"
 
 disable_maintenance
 curl --fail --silent --show-error --max-time 5 https://supapro.ru/login >/dev/null
+notify_site recovered
 sleep "$DRAIN_SECONDS"
 
 case "$active" in

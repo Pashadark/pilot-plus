@@ -114,8 +114,12 @@ describe('Next deployment versioning', () => {
     expect(deploy).toContain('SUPAPRO_SKIP_BUILD');
     expect(deploy).toContain('maintenance_dir=/opt/pilot-plus/maintenance');
     expect(deploy).toContain('maintenance_flag=/run/supapro-maintenance.flag');
+    expect(deploy).toContain('site_notifier=/usr/local/sbin/supapro-site-status');
     expect(deploy).toContain('enable_maintenance()');
     expect(deploy).toContain('disable_maintenance()');
+    expect(deploy).toContain('notify_site()');
+    expect(deploy).toContain('notify_site updating');
+    expect(deploy).toContain('notify_site recovered');
     expect(deploy).toContain('stop_active_web_for_build()');
     expect(deploy).toContain('export NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=3072}');
     expect(deploy).toContain(
@@ -130,7 +134,7 @@ describe('Next deployment versioning', () => {
       deploy.indexOf('npx prisma generate'),
     );
     expect(deploy.lastIndexOf('disable_maintenance')).toBeLessThan(
-      deploy.indexOf('curl --fail --silent --show-error --max-time 5 https://supapro.ru/login'),
+      deploy.lastIndexOf('curl --fail --silent --show-error --max-time 5 https://supapro.ru/login'),
     );
     expect(deploy).toContain('systemctl enable "supapro-web@$target.service"');
     expect(deploy).toContain('systemctl disable "supapro-web@$active.service"');
@@ -145,6 +149,28 @@ describe('Next deployment versioning', () => {
     expect(rollback).toContain('printf \'%s\\n\' "$active"');
     expect(rollback).toContain('mv -Tf "$state_file.next" "$state_file"');
     expect(rollback).toContain('systemctl start "supapro-web@$active.service"');
+  });
+
+  it('runs an external site watchdog with Telegram transition alerts', () => {
+    const service = readFileSync(
+      join(process.cwd(), 'deploy/supapro-site-watch.service'),
+      'utf8',
+    );
+    const timer = readFileSync(join(process.cwd(), 'deploy/supapro-site-watch.timer'), 'utf8');
+    const notifier = readFileSync(
+      join(process.cwd(), 'deploy/supapro-site-status.py'),
+      'utf8',
+    );
+
+    expect(service).toContain('ExecStart=/usr/local/sbin/supapro-site-status check');
+    expect(service).toContain('EnvironmentFile=-/etc/pilot-plus-bot.env');
+    expect(timer).toContain('OnUnitActiveSec=30s');
+    expect(notifier).toContain('FAILURE_THRESHOLD = 2');
+    expect(notifier).toContain('site-updating.png');
+    expect(notifier).toContain('site-down.png');
+    expect(notifier).toContain('site-restored.png');
+    expect(notifier).toContain('data-dpl-id=');
+    expect(notifier).toContain('/sendPhoto');
   });
 
   it('runs scheduled fine synchronization outside the web process with bounded memory', () => {

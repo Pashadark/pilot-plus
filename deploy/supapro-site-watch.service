@@ -1,0 +1,17 @@
+[Unit]
+Description=Check Supa Pro public site and notify the staff Telegram group
+After=network-online.target nginx.service docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=-/etc/pilot-plus-bot.env
+ExecStart=/usr/local/sbin/supapro-site-status check
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/pilot-plus/shared
+
