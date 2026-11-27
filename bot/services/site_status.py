@@ -90,7 +90,7 @@ class SiteStatusService:
         )
 
     async def request_web_restart(self, telegram_user_id: int) -> RestartRequest:
-        if telegram_user_id not in self.restart_admin_ids:
+        if not self.can_restart(telegram_user_id):
             raise SiteStatusPermissionError("SITE_RESTART_FORBIDDEN")
         request_id = str(uuid4())
         requested_at = (
@@ -105,6 +105,9 @@ class SiteStatusService:
         }
         await asyncio.to_thread(self._write_request, request_id, payload)
         return RestartRequest(id=request_id, requested_at=requested_at)
+
+    def can_restart(self, telegram_user_id: int) -> bool:
+        return telegram_user_id in self.restart_admin_ids
 
     def _write_request(self, request_id: str, payload: dict[str, str]) -> None:
         staging = self.control_dir / "staging" / f"{request_id}.request.json.tmp"

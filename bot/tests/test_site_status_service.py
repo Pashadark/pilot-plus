@@ -96,6 +96,16 @@ async def test_restart_rejects_non_admin_without_writing(tmp_path):
     await site.close()
 
 
+def test_restart_admin_check_uses_the_explicit_allowlist(tmp_path):
+    site = service(
+        tmp_path,
+        SimpleNamespace(get=AsyncMock(), aclose=AsyncMock()),
+    )
+
+    assert site.can_restart(123) is True
+    assert site.can_restart(456) is False
+
+
 @pytest.mark.asyncio
 async def test_restart_writes_an_atomic_web_only_request(tmp_path):
     site = service(
