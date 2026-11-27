@@ -24,6 +24,7 @@
 ### Task 1: Site-status message cards and inline keyboards
 
 **Files:**
+
 - Modify: `deploy/test_supapro_site_status.py`
 - Modify: `deploy/supapro-site-status.py`
 - Replace: `public/bot-events/v1/site-updating.png`
@@ -31,6 +32,7 @@
 - Replace: `public/bot-events/v1/site-restored.png`
 
 **Interfaces:**
+
 - Produces: `event_reply_markup(event: str) -> dict[str, object]` and approved sectioned captions.
 - Produces callback data: `site_status:check`, `site_status:status`, `site_status:restart`.
 
@@ -87,6 +89,7 @@ git commit -m "feat(ops): add controls to site status cards"
 ### Task 2: Independent bot-side site control service
 
 **Files:**
+
 - Create: `bot/services/site_status.py`
 - Create: `bot/tests/test_site_status_service.py`
 - Modify: `bot/config.py`
@@ -94,6 +97,7 @@ git commit -m "feat(ops): add controls to site status cards"
 - Modify: `bot/.env.example`
 
 **Interfaces:**
+
 - Produces: `SiteStatusService.probe() -> SiteProbeResult`.
 - Produces: `SiteStatusService.read_snapshot() -> SiteStatusSnapshot`.
 - Produces: `SiteStatusService.request_web_restart(telegram_user_id: int) -> RestartRequest`.
@@ -143,12 +147,14 @@ git commit -m "feat(bot): add guarded site control service"
 ### Task 3: Telegram callback handlers and confirmation flow
 
 **Files:**
+
 - Create: `bot/keyboards/site_status.py`
 - Create: `bot/handlers/site_status.py`
 - Create: `bot/tests/test_site_status_handlers.py`
 - Modify: `bot/main.py`
 
 **Interfaces:**
+
 - Consumes: `SiteStatusService` from Task 2.
 - Produces callback handlers for `site_status:check`, `site_status:status`,
   `site_status:restart`, `site_status:confirm:<userId>:<unix>`, and `site_status:cancel`.
@@ -191,11 +197,13 @@ git commit -m "feat(bot): handle site status controls"
 ### Task 4: Scope-aware host restart helper
 
 **Files:**
+
 - Modify: `scripts/test-restart-services-helper.sh`
 - Modify: `deploy/supapro-restart-services.sh`
 - Modify: `deploy/supapro-control-restart.service`
 
 **Interfaces:**
+
 - Consumes spool requests with optional `scope`; missing scope means legacy `services`, exact `web`
   means web-only.
 - Produces status JSON with the accepted scope and safe error codes.
@@ -240,11 +248,13 @@ git commit -m "feat(ops): support web-only restart requests"
 ### Task 5: Container access and deployment documentation
 
 **Files:**
+
 - Modify: `bot/docker-compose.bot.yaml`
 - Modify: `deploy/README.md`
 - Modify: `src/deployment-config.test.ts`
 
 **Interfaces:**
+
 - Consumes: host numeric `SUPAPRO_CONTROL_GID` supplied to Compose.
 - Mounts: `/run/supapro-control:/run/supapro-control` only for the staff bot.
 
@@ -265,7 +275,7 @@ Add to `telegram-bot` only:
 
 ```yaml
 group_add:
-  - "${SUPAPRO_CONTROL_GID:?SUPAPRO_CONTROL_GID is required}"
+  - '${SUPAPRO_CONTROL_GID:?SUPAPRO_CONTROL_GID is required}'
 volumes:
   - /run/supapro-control:/run/supapro-control
 ```
@@ -292,9 +302,11 @@ git commit -m "docs(ops): wire Telegram site controls"
 ### Task 6: Production rollout and live proof
 
 **Files:**
+
 - No source changes expected.
 
 **Interfaces:**
+
 - Consumes the verified commits from Tasks 1–5.
 - Produces a live staff-group test and health evidence.
 
