@@ -20,9 +20,14 @@ EVENTS = {
         "image": "site-updating.png",
         "caption": (
             "🛠 <b>СУПА ПРО обновляется</b>\n\n"
-            "Сайт временно переведён в режим обслуживания. Боты, уведомления, "
-            "штрафы и телематика продолжают работать.\n\n"
-            "Обычно обновление занимает несколько минут."
+            "🌐 <b>Сайт</b>\n"
+            "└ Временно переведён в режим обслуживания.\n\n"
+            "🟢 <b>Остальные сервисы</b>\n"
+            "├ Боты и уведомления продолжают работать\n"
+            "├ Штрафы продолжают проверяться\n"
+            "└ Телематика продолжает работать\n\n"
+            "⏱ <b>Ожидание</b>\n"
+            "└ Обычно обновление занимает несколько минут."
         ),
     },
     "down": {
@@ -30,8 +35,12 @@ EVENTS = {
         "image": "site-down.png",
         "caption": (
             "🚨 <b>Сайт СУПА ПРО недоступен</b>\n\n"
-            "Автоматическая проверка дважды не получила рабочую страницу. "
-            "Сбой зафиксирован, проверяются веб-сервис и nginx."
+            "🔍 <b>Проверка</b>\n"
+            "└ Сайт не ответил на две проверки подряд.\n\n"
+            "📍 <b>Статус</b>\n"
+            "└ Сбой зафиксирован автоматически.\n\n"
+            "🔄 <b>Контроль</b>\n"
+            "└ Повторная проверка выполняется каждые 30 секунд."
         ),
     },
     "recovered": {
@@ -39,10 +48,62 @@ EVENTS = {
         "image": "site-restored.png",
         "caption": (
             "✅ <b>Сайт СУПА ПРО снова работает</b>\n\n"
-            "Доступ восстановлен. Автоматическая проверка страницы входа прошла успешно."
+            "🌐 <b>Статус</b>\n"
+            "└ Доступ к сайту восстановлен.\n\n"
+            "🔍 <b>Проверка</b>\n"
+            "└ Страница входа отвечает штатно.\n\n"
+            "⚡ <b>Действие</b>\n"
+            "└ Сайтом снова можно пользоваться."
         ),
     },
 }
+
+
+def event_reply_markup(event: str) -> dict[str, object]:
+    status_button = {
+        "text": "📊 Статус системы",
+        "callback_data": "site_status:status",
+    }
+    if event == "updating":
+        return {
+            "inline_keyboard": [
+                [
+                    {
+                        "text": "🔄 Проверить готовность",
+                        "callback_data": "site_status:check",
+                    }
+                ],
+                [status_button],
+            ]
+        }
+    if event == "down":
+        return {
+            "inline_keyboard": [
+                [
+                    {
+                        "text": "🔄 Проверить снова",
+                        "callback_data": "site_status:check",
+                    }
+                ],
+                [
+                    {
+                        "text": "♻️ Перезапустить сайт",
+                        "callback_data": "site_status:restart",
+                    }
+                ],
+                [status_button],
+            ]
+        }
+    if event == "recovered":
+        return {
+            "inline_keyboard": [
+                [
+                    {"text": "🌐 Открыть сайт", "url": "https://supapro.ru/"},
+                    status_button,
+                ]
+            ]
+        }
+    raise ValueError(f"Unknown site status event: {event}")
 
 
 def read_dotenv(path: Path) -> dict[str, str]:
@@ -162,6 +223,7 @@ def send_event(event: str, *, token: str, chat_id: str, image_dir: Path) -> None
             "chat_id": chat_id,
             "caption": str(config["caption"]),
             "parse_mode": "HTML",
+            "reply_markup": json.dumps(event_reply_markup(event), ensure_ascii=False),
         },
         image_path,
     )

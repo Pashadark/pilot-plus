@@ -11,6 +11,71 @@ SPEC.loader.exec_module(STATUS)
 
 
 class EvaluateStatusTest(unittest.TestCase):
+    def test_event_keyboards_match_site_state(self):
+        self.assertEqual(
+            STATUS.event_reply_markup("updating"),
+            {
+                "inline_keyboard": [
+                    [
+                        {
+                            "text": "🔄 Проверить готовность",
+                            "callback_data": "site_status:check",
+                        }
+                    ],
+                    [
+                        {
+                            "text": "📊 Статус системы",
+                            "callback_data": "site_status:status",
+                        }
+                    ],
+                ]
+            },
+        )
+        self.assertEqual(
+            STATUS.event_reply_markup("down"),
+            {
+                "inline_keyboard": [
+                    [
+                        {
+                            "text": "🔄 Проверить снова",
+                            "callback_data": "site_status:check",
+                        }
+                    ],
+                    [
+                        {
+                            "text": "♻️ Перезапустить сайт",
+                            "callback_data": "site_status:restart",
+                        }
+                    ],
+                    [
+                        {
+                            "text": "📊 Статус системы",
+                            "callback_data": "site_status:status",
+                        }
+                    ],
+                ]
+            },
+        )
+        self.assertEqual(
+            STATUS.event_reply_markup("recovered"),
+            {
+                "inline_keyboard": [
+                    [
+                        {"text": "🌐 Открыть сайт", "url": "https://supapro.ru/"},
+                        {
+                            "text": "📊 Статус системы",
+                            "callback_data": "site_status:status",
+                        },
+                    ]
+                ]
+            },
+        )
+
+    def test_event_captions_use_the_approved_sectioned_style(self):
+        self.assertIn("🌐 <b>Сайт</b>", STATUS.EVENTS["updating"]["caption"])
+        self.assertIn("🔍 <b>Проверка</b>", STATUS.EVENTS["down"]["caption"])
+        self.assertIn("⚡ <b>Действие</b>", STATUS.EVENTS["recovered"]["caption"])
+
     def test_single_failure_does_not_alert(self):
         state, event = STATUS.evaluate_status(
             {"state": "UP", "failures": 0}, maintenance=False, healthy=False
