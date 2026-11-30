@@ -62,9 +62,9 @@ describe('Next deployment versioning', () => {
     expect(service).toContain('SuccessExitStatus=143 SIGTERM');
     expect(service).toContain('TimeoutStopSec=30');
     expect(service).toContain('Environment=NODE_OPTIONS=--max-old-space-size=768');
-    expect(service).toContain('MemoryHigh=1500M');
-    expect(service).toContain('MemoryMax=1700M');
-    expect(service).toContain('MemorySwapMax=384M');
+    expect(service).toContain('MemoryHigh=850M');
+    expect(service).toContain('MemoryMax=1000M');
+    expect(service).toContain('MemorySwapMax=128M');
     expect(nextConfig.experimental?.preloadEntriesOnStart).toBe(false);
 
     expect(nginx).toContain('include /etc/nginx/snippets/supapro-active-upstream.conf;');

@@ -30,6 +30,7 @@ export type GlonassTrackerItem = {
 
 type Repository = {
   telematicsVehicleLink: { findMany(args: unknown): Promise<unknown[]> };
+  vehiclePosition?: { findFirst(args: unknown): Promise<unknown | null> };
 };
 
 type Context = { companyId: string };
@@ -48,6 +49,15 @@ function optionalNumber(value: unknown): number | null {
   return Number.isFinite(number) ? number : null;
 }
 
+type PositionRow = {
+  recordedAt: Date;
+  speedKph: number | null;
+  heading: number | null;
+  latitude: unknown;
+  longitude: unknown;
+  address: string | null;
+};
+
 export function createGlonassDeviceQueries(
   repository: Repository,
   getContext: () => Promise<Context | null>,
@@ -62,6 +72,15 @@ export function createGlonassDeviceQueries(
           summary: { total: 0, online: 0, stale: 0, offline: 0 },
         };
       }
+      const positionRepository = repository.vehiclePosition;
+      const positionSelect = {
+        recordedAt: true,
+        speedKph: true,
+        heading: true,
+        latitude: true,
+        longitude: true,
+        address: true,
+      } as const;
       const rows = (await repository.telematicsVehicleLink.findMany({
         where: { companyId: context.companyId, provider: 'GLONASSSOFT' },
         select: {
@@ -77,19 +96,16 @@ export function createGlonassDeviceQueries(
               modelName: true,
               model: true,
               registrationNumber: true,
-              positions: {
-                where: { provider: 'GLONASSSOFT' },
-                select: {
-                  recordedAt: true,
-                  speedKph: true,
-                  heading: true,
-                  latitude: true,
-                  longitude: true,
-                  address: true,
-                },
-                orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
-                take: 1,
-              },
+              ...(positionRepository
+                ? {}
+                : {
+                    positions: {
+                      where: { provider: 'GLONASSSOFT' },
+                      select: positionSelect,
+                      orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
+                      take: 1,
+                    },
+                  }),
             },
           },
         },
@@ -105,16 +121,28 @@ export function createGlonassDeviceQueries(
           modelName: string | null;
           model: string;
           registrationNumber: string | null;
-          positions: Array<{
-            recordedAt: Date;
-            speedKph: number | null;
-            heading: number | null;
-            latitude: unknown;
-            longitude: unknown;
-            address: string | null;
-          }>;
+          positions: PositionRow[];
         };
       }>;
+      if (positionRepository) {
+        const batchSize = 6;
+        for (let index = 0; index < rows.length; index += batchSize) {
+          const batch = rows.slice(index, index + batchSize);
+          const positions = await Promise.all(
+            batch.map((row) =>
+              positionRepository.findFirst({
+                where: { vehicleId: row.vehicle.id, provider: 'GLONASSSOFT' },
+                select: positionSelect,
+                orderBy: { recordedAt: 'desc' },
+              }),
+            ),
+          );
+          batch.forEach((row, batchIndex) => {
+            const position = positions[batchIndex] as PositionRow | null | undefined;
+            row.vehicle.positions = position ? [position] : [];
+          });
+        }
+      }
       const now = getNow();
       const trackers = rows.map((row): GlonassTrackerItem => {
         const position = row.vehicle.positions[0] ?? null;
@@ -145,9 +173,8 @@ export function createGlonassDeviceQueries(
           total: trackers.length,
           online: trackers.filter((item) => item.status === 'ONLINE').length,
           stale: trackers.filter((item) => item.status === 'STALE').length,
-          offline: trackers.filter(
-            (item) => item.status === 'OFFLINE' || item.status === 'NO_DATA',
-          ).length,
+          offline: trackers.filter((item) => item.status === 'OFFLINE' || item.status === 'NO_DATA')
+            .length,
         },
       };
     },
@@ -174,7 +201,12 @@ async function getContext(): Promise<Context | null> {
 const queries = createGlonassDeviceQueries(
   {
     telematicsVehicleLink: {
-      findMany: (args) => prisma.telematicsVehicleLink.findMany(args as Prisma.TelematicsVehicleLinkFindManyArgs),
+      findMany: (args) =>
+        prisma.telematicsVehicleLink.findMany(args as Prisma.TelematicsVehicleLinkFindManyArgs),
+    },
+    vehiclePosition: {
+      findFirst: (args) =>
+        prisma.vehiclePosition.findFirst(args as Prisma.VehiclePositionFindFirstArgs),
     },
   },
   getContext,
