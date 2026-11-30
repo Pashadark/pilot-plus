@@ -123,6 +123,7 @@ export function Sidebar({
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={false}
                     aria-current={isCurrent ? 'page' : undefined}
                     aria-label={
                       item.href === '/system'

@@ -78,6 +78,7 @@ export function MobileNavigation({ open, onOpenChange, user }: MobileNavigationP
             <Link
               key={route.href}
               href={route.href}
+              prefetch={false}
               className="mobile-dock__item"
               aria-current={isCurrent(route.href) ? 'page' : undefined}
               onClick={close}
@@ -122,6 +123,7 @@ export function MobileNavigation({ open, onOpenChange, user }: MobileNavigationP
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 onClick={close}
                 aria-current={isCurrent(item.href) ? 'page' : undefined}
                 className="mobile-navigation-section"

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
@@ -95,6 +96,14 @@ describe('Sidebar health summary', () => {
     expect(markup).toContain('Операции');
     expect(markup).toContain('Система');
     expect(markup).not.toContain('data-active-indicator="true"');
+  });
+
+  it('не запускает массовую фоновую загрузку всех разделов', () => {
+    const desktopSource = readFileSync(new URL('./Sidebar.tsx', import.meta.url), 'utf8');
+    const mobileSource = readFileSync(new URL('./MobileNavigation.tsx', import.meta.url), 'utf8');
+
+    expect(desktopSource).toContain('prefetch={false}');
+    expect(mobileSource.match(/prefetch=\{false\}/g)).toHaveLength(2);
   });
 
   it('скрывает административную ссылку без административного разрешения', () => {
