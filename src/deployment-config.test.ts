@@ -62,9 +62,10 @@ describe('Next deployment versioning', () => {
     expect(service).toContain('SuccessExitStatus=143 SIGTERM');
     expect(service).toContain('TimeoutStopSec=30');
     expect(service).toContain('Environment=NODE_OPTIONS=--max-old-space-size=768');
-    expect(service).toContain('MemoryHigh=1100M');
-    expect(service).toContain('MemoryMax=1200M');
-    expect(service).toContain('MemorySwapMax=128M');
+    expect(service).toContain('MemoryHigh=1500M');
+    expect(service).toContain('MemoryMax=1700M');
+    expect(service).toContain('MemorySwapMax=384M');
+    expect(nextConfig.experimental?.preloadEntriesOnStart).toBe(false);
 
     expect(nginx).toContain('include /etc/nginx/snippets/supapro-active-upstream.conf;');
     expect(nginx).toContain('include /etc/nginx/snippets/supapro-active-assets.conf;');
@@ -149,6 +150,23 @@ describe('Next deployment versioning', () => {
     expect(rollback).toContain('printf \'%s\\n\' "$active"');
     expect(rollback).toContain('mv -Tf "$state_file.next" "$state_file"');
     expect(rollback).toContain('systemctl start "supapro-web@$active.service"');
+  });
+
+  it('isolates the bot API from the interactive web process', () => {
+    const service = readFileSync(join(process.cwd(), 'deploy/supapro-bot-api.service'), 'utf8');
+    const nginx = readFileSync(join(process.cwd(), 'deploy/supapro-nginx-site.conf'), 'utf8');
+    const deploy = readFileSync(
+      join(process.cwd(), 'deploy/supapro-zero-downtime-deploy.sh'),
+      'utf8',
+    );
+
+    expect(service).toContain('WorkingDirectory=/opt/pilot-plus/current');
+    expect(service).toContain('Environment=PORT=3003');
+    expect(service).toContain('MemoryMax=1900M');
+    expect(nginx).toContain('location ^~ /api/bot/v1/');
+    expect(nginx).toContain('proxy_pass http://127.0.0.1:3003;');
+    expect(deploy).toContain('systemctl restart supapro-bot-api.service');
+    expect(deploy).toContain('systemctl is-active --quiet supapro-bot-api.service');
   });
 
   it('runs an external site watchdog with Telegram transition alerts', () => {

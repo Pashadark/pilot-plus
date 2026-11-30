@@ -201,6 +201,8 @@ switched=1
 
 ln -sfn "$release" /opt/pilot-plus/current.next
 mv -Tf /opt/pilot-plus/current.next /opt/pilot-plus/current
+systemctl restart supapro-bot-api.service
+systemctl is-active --quiet supapro-bot-api.service
 systemctl restart pilot-plus-glonasssoft-worker.service
 systemctl is-active --quiet pilot-plus-glonasssoft-worker.service
 systemctl restart pilot-plus-fine-sync.timer

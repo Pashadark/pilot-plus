@@ -16,6 +16,10 @@ const nextConfig: NextConfig = {
   experimental: {
     // Production has limited memory; one build worker keeps deployments from starving the live slot.
     cpus: 1,
+    // The production app has many server routes. Preloading every route on the
+    // first request exhausts the bounded web cgroup before normal traffic can
+    // be served, so load entries only when they are actually requested.
+    preloadEntriesOnStart: false,
     serverActions: {
       bodySizeLimit: '180mb',
     },

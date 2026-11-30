@@ -1,0 +1,36 @@
+[Unit]
+Description=Supa Pro isolated Telegram bot API
+After=network-online.target docker.service supapro-web@green.service supapro-web@blue.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+User=pilot-plus
+Group=pilot-plus
+WorkingDirectory=/opt/pilot-plus/current
+Environment=NODE_ENV=production
+Environment=PORT=3003
+Environment=MALLOC_ARENA_MAX=2
+Environment=NODE_OPTIONS=--max-old-space-size=896
+EnvironmentFile=/etc/pilot-plus.env
+ExecStart=/usr/local/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p ${PORT}
+Restart=always
+RestartSec=2
+OOMPolicy=kill
+MemoryHigh=1700M
+MemoryMax=1900M
+MemorySwapMax=256M
+KillSignal=SIGTERM
+SuccessExitStatus=143 SIGTERM
+KillMode=mixed
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/pilot-plus/releases /opt/pilot-plus/shared /opt/pilot-plus/slots /run/supapro-control/requests /run/supapro-control/staging
+ReadOnlyPaths=/run/supapro-control/status
+
+[Install]
+WantedBy=multi-user.target
