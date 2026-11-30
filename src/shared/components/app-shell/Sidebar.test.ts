@@ -42,6 +42,21 @@ describe('Sidebar health summary', () => {
     expect(markup).not.toContain('href="/profile"');
     expect(markup).toContain('Выйти');
   });
+
+  it('показывает тихий копирайт только в раскрытой боковой панели', () => {
+    const expandedMarkup = renderToStaticMarkup(
+      createElement(Sidebar, { expanded: true, user, systemHealthSummary: summary }),
+    );
+    const compactMarkup = renderToStaticMarkup(
+      createElement(Sidebar, { expanded: false, user, systemHealthSummary: summary }),
+    );
+
+    expect(expandedMarkup).toContain('data-sidebar-copyright="true"');
+    expect(expandedMarkup).toContain('© 2026 СУПА ПРО');
+    expect(expandedMarkup).toContain('Разработано с любовью ❤️ к автомобилям');
+    expect(expandedMarkup).toContain('by Pashadark');
+    expect(compactMarkup).not.toContain('data-sidebar-copyright="true"');
+  });
   it('показывает ТО и мойку в единой навигации с доменными иконками', () => {
     expect(navigation.map(({ href }) => href)).toEqual([
       '/',

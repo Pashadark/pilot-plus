@@ -192,6 +192,16 @@ export function Sidebar({
             {expanded && <span>Выйти</span>}
           </button>
         </form>
+        {expanded ? (
+          <div
+            data-sidebar-copyright="true"
+            className="mt-2 border-t border-[var(--color-border)] px-3 pt-3 text-[10px] leading-4 text-[var(--color-text-muted)] opacity-70 select-none"
+          >
+            <p>© 2026 СУПА ПРО</p>
+            <p className="mt-1">Разработано с любовью ❤️ к автомобилям</p>
+            <p className="mt-0.5 text-right">by Pashadark</p>
+          </div>
+        ) : null}
       </div>
     </div>
   );
