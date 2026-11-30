@@ -3,19 +3,16 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { FiChevronDown, FiChevronLeft, FiChevronRight, FiLogOut } from 'react-icons/fi';
+import { FiChevronDown, FiLogOut } from 'react-icons/fi';
 
 import type { SafeUser } from '@/modules/auth/types';
 import type { SystemHealthSummary } from '@/modules/system-health/types';
 import { logoutAction } from '@/modules/auth/actions';
-import { IconButton } from '@/shared/ui/IconButton';
-
 import { getVisibleNavigation } from './navigation';
 
 interface SidebarProps {
   expanded?: boolean;
   onNavigate?: () => void;
-  onToggle?: () => void;
   systemHealthSummary: SystemHealthSummary;
   user: SafeUser;
   openFineCount?: number;
@@ -32,7 +29,6 @@ const healthPresentation: Record<SystemHealthSummary['state'], { label: string; 
 export function Sidebar({
   expanded = true,
   onNavigate,
-  onToggle,
   systemHealthSummary,
   user,
   openFineCount = 0,
@@ -196,22 +192,6 @@ export function Sidebar({
             {expanded && <span>Выйти</span>}
           </button>
         </form>
-        {onToggle ? (
-          <div className="mt-1 flex justify-center">
-            <IconButton
-              label={expanded ? 'Свернуть навигацию' : 'Развернуть навигацию'}
-              variant="ghost"
-              onClick={onToggle}
-              className="text-[var(--color-navigation-muted)]"
-            >
-              {expanded ? (
-                <FiChevronLeft aria-hidden="true" className="size-5" />
-              ) : (
-                <FiChevronRight aria-hidden="true" className="size-5" />
-              )}
-            </IconButton>
-          </div>
-        ) : null}
       </div>
     </div>
   );

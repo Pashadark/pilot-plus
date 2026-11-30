@@ -1,12 +1,6 @@
 'use client';
 
-import {
-  useCallback,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
+import { useCallback, useState, type CSSProperties, type ReactNode } from 'react';
 
 import type { SafeUser } from '@/modules/auth/types';
 import type { SystemHealthSummary } from '@/modules/system-health/types';
@@ -19,48 +13,6 @@ import type { Breadcrumb } from './AppShell';
 import { Header } from './Header';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import { Sidebar } from './Sidebar';
-
-const storageKey = 'pilot-sidebar-expanded';
-const sidebarStorageEvent = 'pilot-sidebar-storage';
-const wideDesktopQuery = '(min-width: 1024px)';
-
-function subscribeToSidebarStorage(onStoreChange: () => void) {
-  window.addEventListener('storage', onStoreChange);
-  window.addEventListener(sidebarStorageEvent, onStoreChange);
-
-  return () => {
-    window.removeEventListener('storage', onStoreChange);
-    window.removeEventListener(sidebarStorageEvent, onStoreChange);
-  };
-}
-
-function getSidebarSnapshot() {
-  try {
-    return window.localStorage.getItem(storageKey) !== 'false';
-  } catch {
-    return true;
-  }
-}
-
-function getSidebarServerSnapshot() {
-  return true;
-}
-
-function subscribeToWideDesktop(onStoreChange: () => void) {
-  if (typeof window.matchMedia !== 'function') return () => undefined;
-
-  const mediaQuery = window.matchMedia(wideDesktopQuery);
-  mediaQuery.addEventListener('change', onStoreChange);
-  return () => mediaQuery.removeEventListener('change', onStoreChange);
-}
-
-function getWideDesktopSnapshot() {
-  return typeof window.matchMedia === 'function' && window.matchMedia(wideDesktopQuery).matches;
-}
-
-function getWideDesktopServerSnapshot() {
-  return false;
-}
 
 export function ShellFrame({
   children,
@@ -85,17 +37,6 @@ export function ShellFrame({
 }) {
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const { toggleTheme } = useTheme();
-  const preferredExpanded = useSyncExternalStore(
-    subscribeToSidebarStorage,
-    getSidebarSnapshot,
-    getSidebarServerSnapshot,
-  );
-  const wideDesktop = useSyncExternalStore(
-    subscribeToWideDesktop,
-    getWideDesktopSnapshot,
-    getWideDesktopServerSnapshot,
-  );
-  const expanded = wideDesktop && preferredExpanded;
   const openMobileNavigation = useCallback(() => setMobileNavigationOpen(true), []);
   const closeMobileNavigation = useCallback(() => setMobileNavigationOpen(false), []);
   const focusSearch = useCallback(() => {
@@ -130,24 +71,11 @@ export function ShellFrame({
     toggleTheme,
   });
 
-  function toggleSidebar() {
-    try {
-      window.localStorage.setItem(storageKey, String(!expanded));
-      window.dispatchEvent(new Event(sidebarStorageEvent));
-    } catch {
-      // При недоступном хранилище навигация остаётся безопасно свёрнутой.
-    }
-  }
-
-  const sidebarWidth = expanded
-    ? 'var(--sidebar-width-expanded)'
-    : 'var(--sidebar-width-collapsed)';
-
   return (
     <div
       data-testid="app-shell"
-      data-sidebar-expanded={expanded}
-      style={{ '--sidebar-width': sidebarWidth } as CSSProperties}
+      data-sidebar-expanded="true"
+      style={{ '--sidebar-width': 'var(--sidebar-width-expanded)' } as CSSProperties}
       className="min-h-screen overflow-x-hidden bg-[var(--color-canvas)] text-[var(--color-text)]"
     >
       <Header
@@ -166,8 +94,7 @@ export function ShellFrame({
         className="fixed inset-y-0 left-0 z-50 hidden w-[var(--sidebar-width)] border-r bg-[var(--color-navigation)] transition-[width] duration-200 md:flex md:flex-col"
       >
         <Sidebar
-          expanded={expanded}
-          onToggle={wideDesktop ? toggleSidebar : undefined}
+          expanded
           user={user}
           systemHealthSummary={systemHealthSummary}
           openFineCount={openFineCount}

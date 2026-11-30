@@ -38,7 +38,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ShellFrame', () => {
-  it('keeps the sidebar compact below the desktop breakpoint', () => {
+  it('keeps the desktop sidebar expanded regardless of the old saved preference', () => {
+    window.localStorage.setItem('pilot-sidebar-expanded', 'false');
     render(
       <ThemeProvider>
         <ShellFrame
@@ -59,10 +60,10 @@ describe('ShellFrame', () => {
 
     expect(screen.getByTestId('desktop-sidebar').dataset.interfaceShell).toBe('sidebar');
     expect(screen.getByRole('main').dataset.interfaceShell).toBe('content');
-    expect(screen.getByTestId('app-shell').dataset.sidebarExpanded).toBe('false');
+    expect(screen.getByTestId('app-shell').dataset.sidebarExpanded).toBe('true');
     fireEvent.mouseEnter(screen.getByTestId('desktop-sidebar'));
     expect(screen.getByTestId('desktop-sidebar').dataset.expanded).not.toBe('true');
-    expect(screen.getByTestId('app-shell').dataset.sidebarExpanded).toBe('false');
+    expect(screen.getByTestId('app-shell').dataset.sidebarExpanded).toBe('true');
     fireEvent.mouseLeave(screen.getByTestId('desktop-sidebar'));
     expect(screen.getByTestId('desktop-sidebar').dataset.expanded).not.toBe('true');
   });
@@ -97,6 +98,6 @@ describe('ShellFrame', () => {
     );
 
     expect(screen.getByTestId('app-shell').dataset.sidebarExpanded).toBe('true');
-    expect(window.matchMedia).toHaveBeenCalledWith('(min-width: 1024px)');
+    expect(window.matchMedia).not.toHaveBeenCalled();
   });
 });
