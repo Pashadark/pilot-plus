@@ -27,9 +27,32 @@ const profile: ProfileViewModel = {
     canAccessAdmin: true,
   },
   company: {
+    id: 'company-1',
     name: 'СУПА ПРО',
     office: 'Москва',
     legalRole: 'Основатель и владелец',
+    canManage: true,
+    card: {
+      name: 'ИП Медведев Сергей Викторович',
+      legalName: '',
+      entrepreneurName: 'Медведев Сергей Викторович',
+      inn: '772500473517',
+      kpp: '',
+      ogrn: '',
+      ogrnip: '326774600538979',
+      registrationDate: '2026-07-30',
+      registrationAuthority: 'Межрайонная инспекция ФНС № 46 по г. Москве',
+      okved: '77.11',
+      legalAddress: 'Москва',
+      actualAddress: '',
+      bankName: 'АО «АЛЬФА-БАНК»',
+      settlementAccount: '40802810706600000298',
+      bik: '044525593',
+      correspondentAccount: '30101810200000000593',
+      phone: '+7 917 576-11-77',
+      email: 'tg.car@mail.ru',
+      edoParticipantId: '2BM-772500473517',
+    },
     members: [
       {
         id: 'user-1',
@@ -163,6 +186,8 @@ describe('ProfileWorkspace', () => {
     renderProfile();
     expect(screen.queryByText('Управление автопарком')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Компания' }));
+    expect(screen.getByLabelText('ИНН')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Копировать реквизиты' })).toBeTruthy();
     expect(screen.getByText('Анна Операторова')).toBeTruthy();
     expect(screen.getByText('Оператор автопарка')).toBeTruthy();
   });

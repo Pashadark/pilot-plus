@@ -24,6 +24,7 @@ import type { CompanyModuleCardData } from '@/modules/company-automation/types';
 
 import { AvatarEditor } from './AvatarEditor';
 import { BannerEditor } from './BannerEditor';
+import { CompanyCardSection } from './CompanyCardSection';
 import { ProfileForms } from './ProfileForms';
 import type { ProfileViewModel } from './profile-model';
 import { SessionManager } from './SessionManager';
@@ -261,21 +262,11 @@ export function ProfileWorkspace({
         )}
         {activeTab === 'data' && <ProfileForms user={profile.user} section="profile" />}
         {activeTab === 'company' && (
-          <div className="grid min-w-0 gap-5 xl:grid-cols-[0.8fr_1.2fr]">
-            <Card className="min-w-0 p-5">
-              <h2 className="text-lg font-bold">Компания</h2>
-              <div className="mt-3">
-                <DetailRow icon={<FiBriefcase />} label="Название" value={profile.company.name} />
-                <DetailRow
-                  icon={<FiUser />}
-                  label="Статус в компании"
-                  value={profile.company.legalRole}
-                />
-                <DetailRow icon={<FiMapPin />} label="Офис" value={profile.company.office} />
-                <DetailRow icon={<FiShield />} label="Роль в системе" value={profile.role.label} />
-              </div>
-            </Card>
-
+          <div className="grid min-w-0 gap-5">
+            <CompanyCardSection
+              details={profile.company.card}
+              canManage={profile.company.canManage}
+            />
             <Card className="min-w-0 p-5">
               <div className="flex items-center justify-between gap-3">
                 <div>
