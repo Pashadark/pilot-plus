@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { COMPANY_MODULES } from '../modules';
@@ -10,6 +10,8 @@ const actionMocks = vi.hoisted(() => ({
   rateCompanyModuleAction: vi.fn(),
   getDiadocSettingsAction: vi.fn(),
   saveDiadocSettingsAction: vi.fn(),
+  getCompanyModuleSettingsAction: vi.fn(),
+  saveCompanyModuleSettingsAction: vi.fn(),
 }));
 const toastMocks = vi.hoisted(() => ({ showToast: vi.fn() }));
 vi.mock('../server/actions', () => ({
@@ -17,6 +19,8 @@ vi.mock('../server/actions', () => ({
   rateCompanyModuleAction: actionMocks.rateCompanyModuleAction,
   getDiadocSettingsAction: actionMocks.getDiadocSettingsAction,
   saveDiadocSettingsAction: actionMocks.saveDiadocSettingsAction,
+  getCompanyModuleSettingsAction: actionMocks.getCompanyModuleSettingsAction,
+  saveCompanyModuleSettingsAction: actionMocks.saveCompanyModuleSettingsAction,
 }));
 vi.mock('@/shared/providers/ToastProvider', () => ({
   useToast: () => toastMocks,
@@ -143,6 +147,75 @@ describe('CompanyModuleGrid', () => {
     expect(screen.getByRole('switch', { name: 'Резервные копии' }).hasAttribute('disabled')).toBe(
       true,
     );
+  });
+
+  it('shows an enabled settings button for every module', () => {
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    const buttons = screen.getAllByRole('button', { name: /Настройки:/ });
+    expect(buttons).toHaveLength(12);
+    expect(buttons.every((button) => !button.hasAttribute('disabled'))).toBe(true);
+  });
+
+  it('opens distinct persisted forms for geofences and fines', async () => {
+    actionMocks.getCompanyModuleSettingsAction.mockImplementation(async (key: string) =>
+      key === 'GEOFENCES'
+        ? {
+            ok: true,
+            values: { earlyWarningKm: 10, warningKm: 5, criticalKm: 1 },
+          }
+        : {
+            ok: true,
+            values: {
+              automaticSync: true,
+              syncIntervalMinutes: 60,
+              notifyOnNewFine: true,
+            },
+          },
+    );
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Настройки: Геозоны' }));
+    expect(await screen.findByRole('dialog', { name: 'Настройки: Геозоны' })).toBeTruthy();
+    expect(await screen.findByLabelText('Раннее предупреждение, км')).toBeTruthy();
+    expect(screen.queryByLabelText('Интервал проверки штрафов, мин')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+    expect(screen.queryByRole('dialog', { name: 'Настройки: Геозоны' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Настройки: Штрафы' }));
+    expect(await screen.findByRole('dialog', { name: 'Настройки: Штрафы' })).toBeTruthy();
+    expect(await screen.findByLabelText('Интервал проверки штрафов, мин')).toBeTruthy();
+  });
+
+  it('saves module settings and shows success feedback', async () => {
+    actionMocks.getCompanyModuleSettingsAction.mockResolvedValue({
+      ok: true,
+      values: { automaticSync: true, syncIntervalMinutes: 60, notifyOnNewFine: true },
+    });
+    actionMocks.saveCompanyModuleSettingsAction.mockResolvedValue({
+      ok: true,
+      values: { automaticSync: true, syncIntervalMinutes: 120, notifyOnNewFine: true },
+    });
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Настройки: Штрафы' }));
+    const interval = await screen.findByLabelText('Интервал проверки штрафов, мин');
+    fireEvent.change(interval, { target: { value: '120' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
+
+    await waitFor(() =>
+      expect(actionMocks.saveCompanyModuleSettingsAction).toHaveBeenCalledWith({
+        key: 'FINES',
+        values: { automaticSync: true, syncIntervalMinutes: 120, notifyOnNewFine: true },
+      }),
+    );
+    expect(await screen.findByText('Настройки сохранены.')).toBeTruthy();
+    expect(toastMocks.showToast).toHaveBeenCalledWith({
+      tone: 'success',
+      title: 'Настройки сохранены',
+      description: 'Штрафы',
+    });
   });
 
   it('opens Diadoc settings from a separate accessible gear button', async () => {

@@ -77,17 +77,15 @@ export function CompanyModuleCard({
               >
                 <FiInfo aria-hidden="true" className="size-4" />
               </button>
-              {item.settingsKind && (
-                <button
-                  type="button"
-                  aria-label={`Настройки: ${item.title}`}
-                  disabled={!item.canConfigure}
-                  onClick={() => onOpenSettings?.(item)}
-                  className="grid size-8 place-items-center rounded-lg border border-[var(--color-border)] text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-elevated)] hover:text-[var(--color-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <FiSettings aria-hidden="true" className="size-4" />
-                </button>
-              )}
+              <button
+                type="button"
+                aria-label={`Настройки: ${item.title}`}
+                disabled={!item.canConfigure}
+                onClick={() => onOpenSettings?.(item)}
+                className="grid size-8 place-items-center rounded-lg border border-[var(--color-border)] text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-elevated)] hover:text-[var(--color-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <FiSettings aria-hidden="true" className="size-4" />
+              </button>
               {moduleControl}
             </div>
           </div>

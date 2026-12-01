@@ -2,21 +2,18 @@
 
 import { useState } from 'react';
 
-import type {
-  CompanyModuleCardData,
-  CompanyModuleKey,
-  ModuleRatingData,
-} from '../types';
+import type { CompanyModuleCardData, CompanyModuleKey, ModuleRatingData } from '../types';
 import { setCompanyModuleAction } from '../server/actions';
 import { CompanyModuleCard } from './CompanyModuleCard';
 import { DiadocSettingsDrawer } from './DiadocSettingsDrawer';
 import { ModuleInfoDrawer } from './ModuleInfoDrawer';
+import { ModuleSettingsDrawer } from './ModuleSettingsDrawer';
 
 export function CompanyModuleGrid({ initialItems }: { initialItems: CompanyModuleCardData[] }) {
   const [items, setItems] = useState(initialItems);
   const [pendingKey, setPendingKey] = useState<CompanyModuleKey | null>(null);
   const [errors, setErrors] = useState<Partial<Record<CompanyModuleKey, string>>>({});
-  const [diadocSettingsOpen, setDiadocSettingsOpen] = useState(false);
+  const [settingsModuleKey, setSettingsModuleKey] = useState<CompanyModuleKey | null>(null);
   const [infoModuleKey, setInfoModuleKey] = useState<CompanyModuleKey | null>(null);
 
   const infoModule = items.find((item) => item.key === infoModuleKey) ?? null;
@@ -62,9 +59,7 @@ export function CompanyModuleGrid({ initialItems }: { initialItems: CompanyModul
             error={errors[item.key]}
             onToggle={toggle}
             onOpenInfo={(candidate) => setInfoModuleKey(candidate.key)}
-            onOpenSettings={(candidate) => {
-              if (candidate.settingsKind === 'DIADOC') setDiadocSettingsOpen(true);
-            }}
+            onOpenSettings={(candidate) => setSettingsModuleKey(candidate.key)}
             onRatingSaved={(candidate, rating: ModuleRatingData) => {
               setItems((current) =>
                 current.map((moduleItem) =>
@@ -83,8 +78,10 @@ export function CompanyModuleGrid({ initialItems }: { initialItems: CompanyModul
         }}
       />
       <DiadocSettingsDrawer
-        open={diadocSettingsOpen}
-        onOpenChange={setDiadocSettingsOpen}
+        open={settingsModuleKey === 'DIADOC'}
+        onOpenChange={(open) => {
+          if (!open) setSettingsModuleKey(null);
+        }}
         onSaved={() => {
           setItems((current) =>
             current.map((item) =>
@@ -93,6 +90,13 @@ export function CompanyModuleGrid({ initialItems }: { initialItems: CompanyModul
                 : item,
             ),
           );
+        }}
+      />
+      <ModuleSettingsDrawer
+        moduleKey={settingsModuleKey === 'DIADOC' ? null : settingsModuleKey}
+        open={settingsModuleKey !== null && settingsModuleKey !== 'DIADOC'}
+        onOpenChange={(open) => {
+          if (!open) setSettingsModuleKey(null);
         }}
       />
     </>
