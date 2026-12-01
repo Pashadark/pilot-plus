@@ -4,7 +4,9 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { prisma } from '@/database/prisma/client';
+import { createDiadocClient, type DiadocEnvironment } from '@/modules/diadoc/client';
 import { setAvitoControl } from '@/modules/leads/avito/control';
+import { decryptField, encryptField } from '@/services/security/field-encryption';
 
 import { COMPANY_MODULE_BY_KEY } from '../modules';
 import { COMPANY_MODULE_KEYS, type CompanyModuleKey } from '../types';
@@ -14,6 +16,163 @@ const inputSchema = z.object({
   key: z.enum(COMPANY_MODULE_KEYS),
   enabled: z.boolean(),
 });
+
+const diadocSettingsSchema = z.object({
+  environment: z.enum(['TEST', 'PRODUCTION']),
+  boxId: z.string().trim().min(1).max(191),
+  apiKey: z.string().trim().max(4096),
+  accessToken: z.string().trim().max(8192),
+});
+
+function encryptionKey() {
+  const value = process.env.CLIENT_DATA_ENCRYPTION_KEY;
+  if (!value) throw new Error('ENCRYPTION_NOT_CONFIGURED');
+  return value;
+}
+
+export async function getDiadocSettingsAction() {
+  const access = await getCompanyAutomationAccess();
+  if (!access) return { ok: false as const, message: 'Требуется авторизация.' };
+
+  const integration = await prisma.diadocIntegration.findUnique({
+    where: { companyId: access.companyId },
+    select: {
+      environment: true,
+      boxId: true,
+      apiKeyEncrypted: true,
+      accessTokenEncrypted: true,
+      enabled: true,
+      verifiedAt: true,
+      lastErrorCode: true,
+    },
+  });
+
+  return {
+    ok: true as const,
+    settings: integration
+      ? {
+          environment: integration.environment,
+          boxId: integration.boxId,
+          apiKeyConfigured: Boolean(integration.apiKeyEncrypted),
+          accessTokenConfigured: Boolean(integration.accessTokenEncrypted),
+          enabled: integration.enabled,
+          verifiedAt: integration.verifiedAt?.toISOString() ?? null,
+          lastErrorCode: integration.lastErrorCode,
+        }
+      : {
+          environment: 'PRODUCTION' as const,
+          boxId: '',
+          apiKeyConfigured: false,
+          accessTokenConfigured: false,
+          enabled: false,
+          verifiedAt: null,
+          lastErrorCode: null,
+        },
+  };
+}
+
+export async function saveDiadocSettingsAction(input: {
+  environment: DiadocEnvironment;
+  boxId: string;
+  apiKey: string;
+  accessToken: string;
+}) {
+  const parsed = diadocSettingsSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false as const, message: 'Проверьте реквизиты подключения.' };
+  }
+
+  const access = await getCompanyAutomationAccess();
+  if (!access?.canManage) {
+    return { ok: false as const, message: 'Управление доступно только владельцу.' };
+  }
+
+  try {
+    const key = encryptionKey();
+    const existing = await prisma.diadocIntegration.findUnique({
+      where: { companyId: access.companyId },
+      select: { apiKeyEncrypted: true, accessTokenEncrypted: true },
+    });
+    const apiKey =
+      parsed.data.apiKey ||
+      (existing?.apiKeyEncrypted ? decryptField(existing.apiKeyEncrypted, key) : '');
+    const accessToken =
+      parsed.data.accessToken ||
+      (existing?.accessTokenEncrypted ? decryptField(existing.accessTokenEncrypted, key) : '');
+    if (!apiKey || !accessToken) {
+      return { ok: false as const, message: 'Введите API Key и токен доступа.' };
+    }
+
+    const client = createDiadocClient({
+      environment: parsed.data.environment,
+      accessToken,
+    });
+    await client.getBox(parsed.data.boxId);
+    const verifiedAt = new Date();
+
+    await prisma.$transaction(async (tx) => {
+      await tx.diadocIntegration.upsert({
+        where: { companyId: access.companyId },
+        create: {
+          companyId: access.companyId,
+          environment: parsed.data.environment,
+          boxId: parsed.data.boxId,
+          apiKeyEncrypted: encryptField(apiKey, key),
+          accessTokenEncrypted: encryptField(accessToken, key),
+          enabled: true,
+          verifiedAt,
+          lastSuccessAt: verifiedAt,
+          lastErrorCode: null,
+        },
+        update: {
+          environment: parsed.data.environment,
+          boxId: parsed.data.boxId,
+          apiKeyEncrypted: encryptField(apiKey, key),
+          accessTokenEncrypted: encryptField(accessToken, key),
+          enabled: true,
+          verifiedAt,
+          lastSuccessAt: verifiedAt,
+          lastErrorCode: null,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          companyId: access.companyId,
+          actorUserId: access.userId,
+          actorEmailSnapshot: access.email,
+          action: 'UPDATE',
+          entityType: 'SYSTEM',
+          entityId: `diadoc-integration:${access.companyId}`,
+          entityLabel: COMPANY_MODULE_BY_KEY.DIADOC.title,
+          changes: {
+            before: { configured: Boolean(existing) },
+            after: {
+              configured: true,
+              environment: parsed.data.environment,
+              boxId: parsed.data.boxId,
+            },
+          },
+        },
+        select: { id: true },
+      });
+    });
+
+    revalidatePath('/profile');
+    return { ok: true as const, enabled: true, verified: true };
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    const messages: Record<string, string> = {
+      INVALID_TOKEN: 'Диадок отклонил токен доступа.',
+      API_SUBSCRIPTION_REQUIRED: 'Для API Диадока нужна активная подписка.',
+      ACCESS_DENIED: 'У токена нет доступа к указанному ящику.',
+      BOX_NOT_FOUND: 'Ящик Диадока с таким Box ID не найден.',
+      RATE_LIMITED: 'Диадок временно ограничил запросы. Повторите позже.',
+      SERVICE_UNAVAILABLE: 'Диадок сейчас недоступен. Повторите позже.',
+      TIMEOUT: 'Диадок не ответил вовремя. Повторите попытку.',
+    };
+    return { ok: false as const, message: messages[code] ?? 'Не удалось проверить подключение.' };
+  }
+}
 
 export async function setCompanyModuleAction(input: { key: CompanyModuleKey; enabled: boolean }) {
   const parsed = inputSchema.safeParse(input);
@@ -27,8 +186,17 @@ export async function setCompanyModuleAction(input: { key: CompanyModuleKey; ena
   }
 
   const { key, enabled } = parsed.data;
-  if (key === 'ONE_C' || key === 'DIADOC') {
+  if (key === 'ONE_C') {
     return { ok: false as const, message: 'Модуль пока готовится к подключению.' };
+  }
+  if (key === 'DIADOC') {
+    const integration = await prisma.diadocIntegration.findUnique({
+      where: { companyId: access.companyId },
+      select: { enabled: true },
+    });
+    if (!integration) {
+      return { ok: false as const, message: 'Сначала настройте подключение к Диадоку.' };
+    }
   }
   if (key === 'BACKUPS') {
     return { ok: false as const, message: 'Сначала подключите модуль.' };
@@ -66,6 +234,19 @@ export async function setCompanyModuleAction(input: { key: CompanyModuleKey; ena
         if (!integration) throw new Error('NOT_CONNECTED');
         previous = integration.enabled;
         const updated = await tx.fineIntegration.update({
+          where: { companyId: access.companyId },
+          data: { enabled },
+          select: { enabled: true },
+        });
+        saved = updated.enabled;
+      } else if (key === 'DIADOC') {
+        const integration = await tx.diadocIntegration.findUnique({
+          where: { companyId: access.companyId },
+          select: { enabled: true },
+        });
+        if (!integration) throw new Error('NOT_CONNECTED');
+        previous = integration.enabled;
+        const updated = await tx.diadocIntegration.update({
           where: { companyId: access.companyId },
           data: { enabled },
           select: { enabled: true },

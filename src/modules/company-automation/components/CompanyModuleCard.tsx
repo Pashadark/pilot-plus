@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { FiSettings } from 'react-icons/fi';
 
-import { Badge, Button } from '@/shared/ui';
+import { Badge, Button, IconButton } from '@/shared/ui';
 
 import type { CompanyModuleCardData } from '../types';
 import { CompanyModuleIconView } from './CompanyModuleIcon';
@@ -18,11 +19,13 @@ export function CompanyModuleCard({
   pending,
   error,
   onToggle,
+  onOpenSettings,
 }: {
   item: CompanyModuleCardData;
   pending: boolean;
   error?: string;
   onToggle: (item: CompanyModuleCardData) => void;
+  onOpenSettings?: (item: CompanyModuleCardData) => void;
 }) {
   const status = statusPresentation[item.status];
   const [updateNotice, setUpdateNotice] = useState(false);
@@ -60,7 +63,21 @@ export function CompanyModuleCard({
                 {status.label}
               </Badge>
             </div>
-            {moduleControl}
+            <div className="flex shrink-0 items-center gap-1.5">
+              {item.settingsKind && (
+                <IconButton
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  label={`Настройки: ${item.title}`}
+                  disabled={!item.canConfigure}
+                  onClick={() => onOpenSettings?.(item)}
+                >
+                  <FiSettings aria-hidden="true" className="size-4" />
+                </IconButton>
+              )}
+              {moduleControl}
+            </div>
           </div>
           <p className="mt-2 min-h-[4.75rem] text-[13px] leading-5 text-[var(--color-text-secondary)]">
             {item.description}

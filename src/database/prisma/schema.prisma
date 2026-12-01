@@ -319,6 +319,21 @@ enum RentalDocumentGenerationStatus {
   ERROR
 }
 
+enum DiadocEnvironment {
+  TEST
+  PRODUCTION
+}
+
+enum DiadocDocumentStatus {
+  DRAFT
+  WAITING_FOR_SIGNATURE
+  SIGNED
+  DECLINED
+  CLARIFICATION_REQUESTED
+  ANNULLED
+  SYNC_ERROR
+}
+
 enum RentalOperationType {
   HANDOVER
   EXTENSION
@@ -640,6 +655,8 @@ model Company {
   depositLedgerEntries      DepositLedgerEntry[]
   regionalGeofences         RentalRegionalGeofence[]
   moduleSettings            CompanyModuleSetting[]
+  diadocIntegration         DiadocIntegration?
+  diadocDocumentLinks       DiadocDocumentLink[]
   createdAt                 DateTime                     @default(now())
   updatedAt                 DateTime                     @updatedAt
 }
@@ -658,6 +675,22 @@ model CompanyModuleSetting {
 
   @@unique([companyId, key])
   @@index([companyId, enabled])
+}
+
+model DiadocIntegration {
+  companyId            String            @id
+  company              Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  environment          DiadocEnvironment @default(PRODUCTION)
+  boxId                String            @db.VarChar(191)
+  apiKeyEncrypted      String
+  accessTokenEncrypted String
+  enabled              Boolean           @default(false)
+  verifiedAt           DateTime?         @db.Timestamptz(3)
+  lastSuccessAt        DateTime?         @db.Timestamptz(3)
+  lastErrorCode        String?
+  eventCursor          String?
+  createdAt            DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime          @updatedAt @db.Timestamptz(3)
 }
 
 model Lead {
@@ -925,6 +958,7 @@ model ClientDocumentVersion {
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
   rentalDocumentVersion RentalDocumentVersion?
+  diadocDocumentLinks   DiadocDocumentLink[]
 
   @@unique([documentId, version])
   @@unique([documentId, id])
@@ -1323,6 +1357,7 @@ model Rental {
   operations               RentalOperation[]
   payments                 RentalPayment[]
   signatures               RentalSignature[]
+  diadocDocumentLinks      DiadocDocumentLink[]
   maintenanceRecords       MaintenanceRecord[]
   depositLedgerEntries     DepositLedgerEntry[]
   vehicleEvents            VehicleEvent[]
@@ -1583,6 +1618,31 @@ model RentalDocumentGeneration {
   @@unique([rentalId, version])
   @@index([companyId, status, leaseExpiresAt])
   @@index([companyId, rentalId, status])
+}
+
+model DiadocDocumentLink {
+  id                      String                @id @default(cuid())
+  companyId               String
+  company                 Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  rentalId                String
+  rental                  Rental                @relation(fields: [companyId, rentalId], references: [companyId, id], onDelete: Cascade)
+  clientDocumentId        String
+  clientDocumentVersionId String
+  clientDocumentVersion   ClientDocumentVersion @relation(fields: [clientDocumentId, clientDocumentVersionId], references: [documentId, id], onDelete: Restrict)
+  boxId                   String                @db.VarChar(191)
+  messageId               String                @db.VarChar(191)
+  entityId                String                @db.VarChar(191)
+  status                  DiadocDocumentStatus  @default(DRAFT)
+  sentAt                  DateTime              @default(now()) @db.Timestamptz(3)
+  lastSyncedAt            DateTime?             @db.Timestamptz(3)
+  lastErrorCode           String?
+  createdAt               DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime              @updatedAt @db.Timestamptz(3)
+
+  @@unique([companyId, clientDocumentVersionId])
+  @@unique([companyId, messageId, entityId])
+  @@index([companyId, status, lastSyncedAt])
+  @@index([companyId, rentalId])
 }
 
 model RentalOperation {

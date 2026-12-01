@@ -5,11 +5,13 @@ import { useState } from 'react';
 import type { CompanyModuleCardData, CompanyModuleKey } from '../types';
 import { setCompanyModuleAction } from '../server/actions';
 import { CompanyModuleCard } from './CompanyModuleCard';
+import { DiadocSettingsDrawer } from './DiadocSettingsDrawer';
 
 export function CompanyModuleGrid({ initialItems }: { initialItems: CompanyModuleCardData[] }) {
   const [items, setItems] = useState(initialItems);
   const [pendingKey, setPendingKey] = useState<CompanyModuleKey | null>(null);
   const [errors, setErrors] = useState<Partial<Record<CompanyModuleKey, string>>>({});
+  const [diadocSettingsOpen, setDiadocSettingsOpen] = useState(false);
 
   async function toggle(item: CompanyModuleCardData) {
     if (pendingKey) return;
@@ -39,19 +41,37 @@ export function CompanyModuleGrid({ initialItems }: { initialItems: CompanyModul
   }
 
   return (
-    <div
-      data-testid="company-module-grid"
-      className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3"
-    >
-      {items.map((item) => (
-        <CompanyModuleCard
-          key={item.key}
-          item={item}
-          pending={pendingKey === item.key}
-          error={errors[item.key]}
-          onToggle={toggle}
-        />
-      ))}
-    </div>
+    <>
+      <div
+        data-testid="company-module-grid"
+        className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3"
+      >
+        {items.map((item) => (
+          <CompanyModuleCard
+            key={item.key}
+            item={item}
+            pending={pendingKey === item.key}
+            error={errors[item.key]}
+            onToggle={toggle}
+            onOpenSettings={(candidate) => {
+              if (candidate.settingsKind === 'DIADOC') setDiadocSettingsOpen(true);
+            }}
+          />
+        ))}
+      </div>
+      <DiadocSettingsDrawer
+        open={diadocSettingsOpen}
+        onOpenChange={setDiadocSettingsOpen}
+        onSaved={() => {
+          setItems((current) =>
+            current.map((item) =>
+              item.key === 'DIADOC'
+                ? { ...item, enabled: true, status: 'ENABLED', canToggle: true, error: null }
+                : item,
+            ),
+          );
+        }}
+      />
+    </>
   );
 }

@@ -28,30 +28,42 @@ export async function getCompanyModuleCards(): Promise<CompanyModuleCardData[] |
   if (!access) return null;
 
   const companyId = access.companyId;
-  const [settings, telematics, fines, staffBinding, clientBotUsers, avitoDialogue, avitoControl] =
-    await Promise.all([
-      prisma.companyModuleSetting.findMany({
-        where: { companyId },
-        select: { key: true, enabled: true, lastSuccessAt: true, lastErrorCode: true },
-      }),
-      prisma.telematicsIntegration.findUnique({
-        where: { companyId },
-        select: { enabled: true, lastSuccessAt: true, lastErrorCode: true },
-      }),
-      prisma.fineIntegration.findUnique({
-        where: { companyId },
-        select: { enabled: true, lastSuccessAt: true, lastErrorCode: true },
-      }),
-      prisma.telegramGroupBinding.findUnique({
-        where: { companyId },
-        select: { id: true },
-      }),
-      prisma.telegramIdentity.count({
-        where: { companyId, kind: 'CLIENT', isActive: true },
-      }),
-      prisma.avitoDialogue.findFirst({ where: { companyId }, select: { id: true } }),
-      readAvitoControl(companyId, prisma),
-    ]);
+  const [
+    settings,
+    telematics,
+    fines,
+    diadoc,
+    staffBinding,
+    clientBotUsers,
+    avitoDialogue,
+    avitoControl,
+  ] = await Promise.all([
+    prisma.companyModuleSetting.findMany({
+      where: { companyId },
+      select: { key: true, enabled: true, lastSuccessAt: true, lastErrorCode: true },
+    }),
+    prisma.telematicsIntegration.findUnique({
+      where: { companyId },
+      select: { enabled: true, lastSuccessAt: true, lastErrorCode: true },
+    }),
+    prisma.fineIntegration.findUnique({
+      where: { companyId },
+      select: { enabled: true, lastSuccessAt: true, lastErrorCode: true },
+    }),
+    prisma.diadocIntegration.findUnique({
+      where: { companyId },
+      select: { enabled: true, lastSuccessAt: true, lastErrorCode: true },
+    }),
+    prisma.telegramGroupBinding.findUnique({
+      where: { companyId },
+      select: { id: true },
+    }),
+    prisma.telegramIdentity.count({
+      where: { companyId, kind: 'CLIENT', isActive: true },
+    }),
+    prisma.avitoDialogue.findFirst({ where: { companyId }, select: { id: true } }),
+    readAvitoControl(companyId, prisma),
+  ]);
 
   const policy = new Map<CompanyModuleKey, PolicyState>();
   for (const setting of settings) {
@@ -151,7 +163,31 @@ export async function getCompanyModuleCards(): Promise<CompanyModuleCardData[] |
       };
     }
 
-    if (definition.key === 'ONE_C' || definition.key === 'DIADOC') {
+    if (definition.key === 'DIADOC') {
+      return diadoc
+        ? {
+            ...base,
+            enabled: diadoc.enabled,
+            status: statusFor(diadoc.enabled, diadoc.lastErrorCode),
+            canToggle: access.canManage,
+            canConfigure: access.canManage,
+            settingsKind: 'DIADOC',
+            lastSuccessAt: timestamp(diadoc.lastSuccessAt),
+            error: diadoc.lastErrorCode,
+          }
+        : {
+            ...base,
+            enabled: false,
+            status: 'DISABLED',
+            canToggle: false,
+            canConfigure: access.canManage,
+            settingsKind: 'DIADOC',
+            lastSuccessAt: null,
+            error: null,
+          };
+    }
+
+    if (definition.key === 'ONE_C') {
       return {
         ...base,
         enabled: false,

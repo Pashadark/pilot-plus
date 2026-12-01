@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
     companyModuleSetting: { findMany: vi.fn() },
     telematicsIntegration: { findUnique: vi.fn() },
     fineIntegration: { findUnique: vi.fn() },
+    diadocIntegration: { findUnique: vi.fn() },
     telegramGroupBinding: { findUnique: vi.fn() },
     telegramIdentity: { count: vi.fn() },
     avitoDialogue: { findFirst: vi.fn() },
@@ -39,6 +40,11 @@ describe('getCompanyModuleCards', () => {
       lastSuccessAt: null,
       lastErrorCode: null,
     });
+    mocks.prisma.diadocIntegration.findUnique.mockResolvedValue({
+      enabled: true,
+      lastSuccessAt: new Date('2026-12-01T10:00:00Z'),
+      lastErrorCode: null,
+    });
     mocks.prisma.telegramGroupBinding.findUnique.mockResolvedValue({ id: 'binding-1' });
     mocks.prisma.telegramIdentity.count.mockResolvedValue(3);
     mocks.prisma.avitoDialogue.findFirst.mockResolvedValue({ id: 'dialogue-1' });
@@ -61,9 +67,10 @@ describe('getCompanyModuleCards', () => {
       connectionHref: null,
     });
     expect(cards?.find((card) => card.key === 'DIADOC')).toMatchObject({
-      status: 'DISABLED',
-      enabled: false,
-      canToggle: false,
+      status: 'ENABLED',
+      enabled: true,
+      canToggle: true,
+      settingsKind: 'DIADOC',
     });
     expect(cards?.find((card) => card.key === 'GLONASSSOFT')?.lastSuccessAt).toBe(
       '2026-11-17T08:00:00.000Z',

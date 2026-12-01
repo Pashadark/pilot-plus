@@ -17,6 +17,16 @@ export type CompanyModuleKey = (typeof COMPANY_MODULE_KEYS)[number];
 
 export type CompanyModuleStatus = 'ENABLED' | 'DISABLED' | 'ERROR';
 
+export type DiadocSettingsData = {
+  environment: 'TEST' | 'PRODUCTION';
+  boxId: string;
+  apiKeyConfigured: boolean;
+  accessTokenConfigured: boolean;
+  enabled: boolean;
+  verifiedAt: string | null;
+  lastErrorCode: string | null;
+};
+
 export type CompanyModuleCardData = {
   key: CompanyModuleKey;
   title: string;
@@ -31,6 +41,8 @@ export type CompanyModuleCardData = {
   lastSuccessAt?: string | null;
   error?: string | null;
   connectionHref?: string | null;
+  settingsKind?: 'DIADOC';
+  canConfigure?: boolean;
 };
 
 export type CompanyModuleIcon =

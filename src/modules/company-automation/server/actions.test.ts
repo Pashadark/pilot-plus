@@ -8,14 +8,19 @@ const mocks = vi.hoisted(() => {
     },
     telematicsIntegration: { findUnique: vi.fn(), update: vi.fn() },
     fineIntegration: { findUnique: vi.fn(), update: vi.fn() },
+    diadocIntegration: { findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn() },
     auditLog: { create: vi.fn() },
   };
   return {
     getAccess: vi.fn(),
     setAvitoControl: vi.fn(),
+    getBox: vi.fn(),
+    encryptField: vi.fn((value: string) => `encrypted:${value}`),
+    decryptField: vi.fn((value: string) => value.replace('encrypted:', '')),
     revalidatePath: vi.fn(),
     transactionClient,
     prisma: {
+      diadocIntegration: { findUnique: vi.fn() },
       $transaction: vi.fn(async (callback: (tx: typeof transactionClient) => unknown) =>
         callback(transactionClient),
       ),
@@ -26,6 +31,13 @@ const mocks = vi.hoisted(() => {
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock('@/database/prisma/client', () => ({ prisma: mocks.prisma }));
 vi.mock('@/modules/leads/avito/control', () => ({ setAvitoControl: mocks.setAvitoControl }));
+vi.mock('@/modules/diadoc/client', () => ({
+  createDiadocClient: () => ({ getBox: mocks.getBox }),
+}));
+vi.mock('@/services/security/field-encryption', () => ({
+  encryptField: mocks.encryptField,
+  decryptField: mocks.decryptField,
+}));
 vi.mock('./access', () => ({ getCompanyAutomationAccess: mocks.getAccess }));
 
 import * as actions from './actions';
@@ -43,6 +55,11 @@ describe('setCompanyModuleAction', () => {
     });
     mocks.transactionClient.companyModuleSetting.findUnique.mockResolvedValue(null);
     mocks.transactionClient.companyModuleSetting.upsert.mockResolvedValue({ enabled: false });
+    mocks.transactionClient.diadocIntegration.findUnique.mockResolvedValue(null);
+    mocks.prisma.diadocIntegration.findUnique.mockResolvedValue(null);
+    mocks.transactionClient.diadocIntegration.upsert.mockResolvedValue({ enabled: true });
+    mocks.getBox.mockResolvedValue({ BoxId: 'box-1', Title: 'СУПА ПРО' });
+    process.env.CLIENT_DATA_ENCRYPTION_KEY = Buffer.alloc(32, 1).toString('base64');
   });
 
   it('exports only async functions from the use-server module', () => {
@@ -106,11 +123,62 @@ describe('setCompanyModuleAction', () => {
     expect(mocks.prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('does not allow the Diadoc placeholder to create settings', async () => {
+  it('requires configured Diadoc credentials before enabling the module', async () => {
     await expect(setCompanyModuleAction({ key: 'DIADOC', enabled: true })).resolves.toEqual({
       ok: false,
-      message: 'Модуль пока готовится к подключению.',
+      message: 'Сначала настройте подключение к Диадоку.',
     });
-    expect(mocks.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('verifies and stores encrypted Diadoc credentials', async () => {
+    const result = await actions.saveDiadocSettingsAction({
+      environment: 'TEST',
+      boxId: 'box-1',
+      apiKey: 'api-key',
+      accessToken: 'access-token',
+    });
+
+    expect(result).toEqual({ ok: true, enabled: true, verified: true });
+    expect(mocks.getBox).toHaveBeenCalledWith('box-1');
+    expect(mocks.transactionClient.diadocIntegration.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { companyId: 'company-1' },
+        create: expect.objectContaining({
+          environment: 'TEST',
+          boxId: 'box-1',
+          apiKeyEncrypted: 'encrypted:api-key',
+          accessTokenEncrypted: 'encrypted:access-token',
+          enabled: true,
+        }),
+      }),
+    );
+  });
+
+  it('returns only safe Diadoc settings to the browser', async () => {
+    mocks.prisma.diadocIntegration.findUnique.mockResolvedValue({
+      environment: 'PRODUCTION',
+      boxId: 'box-1',
+      apiKeyEncrypted: 'encrypted:api-key',
+      accessTokenEncrypted: 'encrypted:access-token',
+      enabled: true,
+      verifiedAt: new Date('2026-12-01T10:00:00Z'),
+      lastErrorCode: null,
+    });
+
+    const result = await actions.getDiadocSettingsAction();
+
+    expect(result).toEqual({
+      ok: true,
+      settings: {
+        environment: 'PRODUCTION',
+        boxId: 'box-1',
+        apiKeyConfigured: true,
+        accessTokenConfigured: true,
+        enabled: true,
+        verifiedAt: '2026-12-01T10:00:00.000Z',
+        lastErrorCode: null,
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain('encrypted:');
   });
 });

@@ -5,9 +5,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COMPANY_MODULES } from '../modules';
 import type { CompanyModuleCardData } from '../types';
 
-const actionMocks = vi.hoisted(() => ({ setCompanyModuleAction: vi.fn() }));
+const actionMocks = vi.hoisted(() => ({
+  setCompanyModuleAction: vi.fn(),
+  getDiadocSettingsAction: vi.fn(),
+  saveDiadocSettingsAction: vi.fn(),
+}));
 vi.mock('../server/actions', () => ({
   setCompanyModuleAction: actionMocks.setCompanyModuleAction,
+  getDiadocSettingsAction: actionMocks.getDiadocSettingsAction,
+  saveDiadocSettingsAction: actionMocks.saveDiadocSettingsAction,
 }));
 
 import { CompanyModuleGrid } from './CompanyModuleGrid';
@@ -25,6 +31,8 @@ const moduleFixtures: CompanyModuleCardData[] = COMPANY_MODULES.map((definition)
   lastSuccessAt: null,
   error: null,
   connectionHref: null,
+  settingsKind: definition.key === 'DIADOC' ? 'DIADOC' : undefined,
+  canConfigure: definition.key === 'DIADOC',
 }));
 
 describe('CompanyModuleGrid', () => {
@@ -125,6 +133,31 @@ describe('CompanyModuleGrid', () => {
     expect(screen.getByRole('switch', { name: 'Резервные копии' }).hasAttribute('disabled')).toBe(
       true,
     );
+  });
+
+  it('opens Diadoc settings from a separate accessible gear button', async () => {
+    actionMocks.getDiadocSettingsAction.mockResolvedValue({
+      ok: true,
+      settings: {
+        environment: 'PRODUCTION',
+        boxId: 'box-1',
+        apiKeyConfigured: true,
+        accessTokenConfigured: true,
+        enabled: true,
+        verifiedAt: '2026-12-01T10:00:00.000Z',
+        lastErrorCode: null,
+      },
+    });
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Настройки: Контур.Диадок' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Настройки Контур.Диадока' })).toBeTruthy();
+    expect(await screen.findByLabelText('Среда')).toBeTruthy();
+    expect((screen.getByLabelText(/Box ID/) as HTMLInputElement).value).toBe('box-1');
+    expect(screen.getByLabelText(/API Key/).getAttribute('placeholder')).toBe('Сохранён');
+    expect(screen.getByLabelText(/Токен доступа/).getAttribute('placeholder')).toBe('Сохранён');
+    expect(screen.getByRole('button', { name: 'Проверить и сохранить' })).toBeTruthy();
   });
 
   it('keeps the old state until the server confirms success', () => {
