@@ -23,6 +23,38 @@ export type ModuleRatingData = {
   userScore: number | null;
 };
 
+export type ModuleSettingValue = string | number | boolean;
+export type ModuleSettingsValues = Record<string, ModuleSettingValue>;
+
+type ModuleSettingsFieldBase = {
+  name: string;
+  label: string;
+  hint: string;
+};
+
+export type ModuleSettingsField =
+  | (ModuleSettingsFieldBase & { kind: 'boolean' })
+  | (ModuleSettingsFieldBase & {
+      kind: 'number';
+      min: number;
+      max: number;
+      step: number;
+    })
+  | (ModuleSettingsFieldBase & { kind: 'time' })
+  | (ModuleSettingsFieldBase & {
+      kind: 'select';
+      options: readonly { label: string; value: string }[];
+    })
+  | (ModuleSettingsFieldBase & { kind: 'text' | 'secret' });
+
+export type ModuleSettingsDefinition = {
+  kind: 'GENERIC' | 'DIADOC';
+  title: string;
+  description: string;
+  fields: readonly ModuleSettingsField[];
+  defaults: ModuleSettingsValues;
+};
+
 export type DiadocSettingsData = {
   environment: 'TEST' | 'PRODUCTION';
   boxId: string;
