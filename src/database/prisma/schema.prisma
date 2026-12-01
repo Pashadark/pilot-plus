@@ -516,6 +516,7 @@ model User {
   isActive                 Boolean                   @default(true)
   sessions                 Session[]
   memberships              CompanyMember[]
+  companyModuleRatings     CompanyModuleRating[]
   deviceCommands           DeviceCommand[]
   manualVehicleEvents      ManualVehicleEvent[]
   eventReadReceipts        EventReadReceipt[]
@@ -655,6 +656,7 @@ model Company {
   depositLedgerEntries      DepositLedgerEntry[]
   regionalGeofences         RentalRegionalGeofence[]
   moduleSettings            CompanyModuleSetting[]
+  moduleRatings             CompanyModuleRating[]
   diadocIntegration         DiadocIntegration?
   diadocDocumentLinks       DiadocDocumentLink[]
   createdAt                 DateTime                     @default(now())
@@ -675,6 +677,21 @@ model CompanyModuleSetting {
 
   @@unique([companyId, key])
   @@index([companyId, enabled])
+}
+
+model CompanyModuleRating {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String   @db.VarChar(64)
+  score     Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([companyId, userId, key])
+  @@index([companyId, key])
 }
 
 model DiadocIntegration {
