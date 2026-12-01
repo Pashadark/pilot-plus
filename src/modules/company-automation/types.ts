@@ -17,6 +17,12 @@ export type CompanyModuleKey = (typeof COMPANY_MODULE_KEYS)[number];
 
 export type CompanyModuleStatus = 'ENABLED' | 'DISABLED' | 'ERROR';
 
+export type ModuleRatingData = {
+  average: number | null;
+  count: number;
+  userScore: number | null;
+};
+
 export type DiadocSettingsData = {
   environment: 'TEST' | 'PRODUCTION';
   boxId: string;
@@ -31,6 +37,8 @@ export type CompanyModuleCardData = {
   key: CompanyModuleKey;
   title: string;
   description: string;
+  capabilities: readonly string[];
+  changelog: readonly string[];
   icon: CompanyModuleIcon;
   version: string;
   author: 'Pashadark';
@@ -43,6 +51,7 @@ export type CompanyModuleCardData = {
   connectionHref?: string | null;
   settingsKind?: 'DIADOC';
   canConfigure?: boolean;
+  rating: ModuleRatingData;
 };
 
 export type CompanyModuleIcon =

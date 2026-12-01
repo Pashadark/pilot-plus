@@ -37,6 +37,8 @@ export async function getCompanyModuleCards(): Promise<CompanyModuleCardData[] |
     clientBotUsers,
     avitoDialogue,
     avitoControl,
+    ratingAggregates,
+    userRatings,
   ] = await Promise.all([
     prisma.companyModuleSetting.findMany({
       where: { companyId },
@@ -63,7 +65,41 @@ export async function getCompanyModuleCards(): Promise<CompanyModuleCardData[] |
     }),
     prisma.avitoDialogue.findFirst({ where: { companyId }, select: { id: true } }),
     readAvitoControl(companyId, prisma),
+    prisma.companyModuleRating.groupBy({
+      by: ['key'],
+      where: { companyId },
+      _avg: { score: true },
+      _count: { _all: true },
+    }),
+    prisma.companyModuleRating.findMany({
+      where: { companyId, userId: access.userId },
+      select: { key: true, score: true },
+    }),
   ]);
+
+  const knownKeys = new Set<CompanyModuleKey>(COMPANY_MODULES.map(({ key }) => key));
+  const aggregateByKey = new Map<CompanyModuleKey, { average: number | null; count: number }>();
+  for (const aggregate of ratingAggregates) {
+    if (!knownKeys.has(aggregate.key as CompanyModuleKey)) continue;
+    aggregateByKey.set(aggregate.key as CompanyModuleKey, {
+      average: aggregate._avg.score,
+      count: aggregate._count._all,
+    });
+  }
+  const userRatingByKey = new Map<CompanyModuleKey, number>();
+  for (const rating of userRatings) {
+    if (!knownKeys.has(rating.key as CompanyModuleKey)) continue;
+    userRatingByKey.set(rating.key as CompanyModuleKey, rating.score);
+  }
+
+  const ratingFor = (key: CompanyModuleKey) => {
+    const aggregate = aggregateByKey.get(key);
+    return {
+      average: aggregate?.average ?? null,
+      count: aggregate?.count ?? 0,
+      userScore: userRatingByKey.get(key) ?? null,
+    };
+  };
 
   const policy = new Map<CompanyModuleKey, PolicyState>();
   for (const setting of settings) {
@@ -87,7 +123,7 @@ export async function getCompanyModuleCards(): Promise<CompanyModuleCardData[] |
   };
 
   return COMPANY_MODULES.map((definition): CompanyModuleCardData => {
-    const base = { ...definition, connectionHref: null };
+    const base = { ...definition, connectionHref: null, rating: ratingFor(definition.key) };
 
     if (definition.key === 'AVITO') {
       const connected = Boolean(avitoDialogue);

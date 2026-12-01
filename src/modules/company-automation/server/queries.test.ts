@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     telegramGroupBinding: { findUnique: vi.fn() },
     telegramIdentity: { count: vi.fn() },
     avitoDialogue: { findFirst: vi.fn() },
+    companyModuleRating: { groupBy: vi.fn(), findMany: vi.fn() },
   },
 }));
 
@@ -48,6 +49,10 @@ describe('getCompanyModuleCards', () => {
     mocks.prisma.telegramGroupBinding.findUnique.mockResolvedValue({ id: 'binding-1' });
     mocks.prisma.telegramIdentity.count.mockResolvedValue(3);
     mocks.prisma.avitoDialogue.findFirst.mockResolvedValue({ id: 'dialogue-1' });
+    mocks.prisma.companyModuleRating.groupBy.mockResolvedValue([
+      { key: 'DIADOC', _avg: { score: 4 }, _count: { _all: 2 } },
+    ]);
+    mocks.prisma.companyModuleRating.findMany.mockResolvedValue([{ key: 'DIADOC', score: 5 }]);
     mocks.readAvitoControl.mockResolvedValue({
       enabled: true,
       enabledAt: '2026-11-17T08:00:00Z',
@@ -71,6 +76,7 @@ describe('getCompanyModuleCards', () => {
       enabled: true,
       canToggle: true,
       settingsKind: 'DIADOC',
+      rating: { average: 4, count: 2, userScore: 5 },
     });
     expect(cards?.find((card) => card.key === 'GLONASSSOFT')?.lastSuccessAt).toBe(
       '2026-11-17T08:00:00.000Z',
