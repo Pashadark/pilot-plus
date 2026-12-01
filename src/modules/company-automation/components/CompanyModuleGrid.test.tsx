@@ -37,8 +37,8 @@ const moduleFixtures: CompanyModuleCardData[] = COMPANY_MODULES.map((definition)
   lastSuccessAt: null,
   error: null,
   connectionHref: null,
-  settingsKind: definition.key === 'DIADOC' ? 'DIADOC' : undefined,
-  canConfigure: definition.key === 'DIADOC',
+  settingsKind: definition.key === 'DIADOC' ? 'DIADOC' : 'GENERIC',
+  canConfigure: true,
   rating:
     definition.key === 'DIADOC'
       ? { average: 4, count: 2, userScore: null }
@@ -197,9 +197,9 @@ describe('CompanyModuleGrid', () => {
     expect(actionMocks.rateCompanyModuleAction).toHaveBeenCalledWith({ key: 'DIADOC', score: 5 });
     expect(await screen.findByText('4,5 · 2 оценки')).toBeTruthy();
     expect(
-      screen.getByRole('radio', { name: 'Оценить Контур.Диадок на 5 из 5' }).getAttribute(
-        'aria-checked',
-      ),
+      screen
+        .getByRole('radio', { name: 'Оценить Контур.Диадок на 5 из 5' })
+        .getAttribute('aria-checked'),
     ).toBe('true');
   });
 

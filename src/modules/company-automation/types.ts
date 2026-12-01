@@ -81,7 +81,7 @@ export type CompanyModuleCardData = {
   lastSuccessAt?: string | null;
   error?: string | null;
   connectionHref?: string | null;
-  settingsKind?: 'DIADOC';
+  settingsKind: 'GENERIC' | 'DIADOC';
   canConfigure?: boolean;
   rating: ModuleRatingData;
 };

@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => {
     revalidatePath: vi.fn(),
     transactionClient,
     prisma: {
+      companyModuleSetting: { findUnique: vi.fn() },
       diadocIntegration: { findUnique: vi.fn() },
       $transaction: vi.fn(async (callback: (tx: typeof transactionClient) => unknown) =>
         callback(transactionClient),
@@ -43,7 +44,12 @@ vi.mock('./access', () => ({ getCompanyAutomationAccess: mocks.getAccess }));
 
 import * as actions from './actions';
 
-const { rateCompanyModuleAction, setCompanyModuleAction } = actions;
+const {
+  getCompanyModuleSettingsAction,
+  rateCompanyModuleAction,
+  saveCompanyModuleSettingsAction,
+  setCompanyModuleAction,
+} = actions;
 
 describe('setCompanyModuleAction', () => {
   beforeEach(() => {
@@ -56,6 +62,7 @@ describe('setCompanyModuleAction', () => {
     });
     mocks.transactionClient.companyModuleSetting.findUnique.mockResolvedValue(null);
     mocks.transactionClient.companyModuleSetting.upsert.mockResolvedValue({ enabled: false });
+    mocks.prisma.companyModuleSetting.findUnique.mockResolvedValue(null);
     mocks.transactionClient.diadocIntegration.findUnique.mockResolvedValue(null);
     mocks.prisma.diadocIntegration.findUnique.mockResolvedValue(null);
     mocks.transactionClient.diadocIntegration.upsert.mockResolvedValue({ enabled: true });
@@ -111,6 +118,84 @@ describe('setCompanyModuleAction', () => {
       select: { id: true },
     });
     expect(mocks.revalidatePath).toHaveBeenCalledWith('/profile');
+  });
+
+  it('reads company-scoped settings merged with validated defaults', async () => {
+    mocks.prisma.companyModuleSetting.findUnique.mockResolvedValue({
+      configuration: { warningKm: 7 },
+    });
+
+    await expect(getCompanyModuleSettingsAction('GEOFENCES')).resolves.toEqual({
+      ok: true,
+      values: { earlyWarningKm: 10, warningKm: 7, criticalKm: 1 },
+    });
+    expect(mocks.prisma.companyModuleSetting.findUnique).toHaveBeenCalledWith({
+      where: { companyId_key: { companyId: 'company-1', key: 'GEOFENCES' } },
+      select: { configuration: true },
+    });
+  });
+
+  it('validates, saves and audits real module settings', async () => {
+    const values = {
+      automaticSync: true,
+      syncIntervalMinutes: 60,
+      notifyOnNewFine: true,
+    };
+
+    await expect(saveCompanyModuleSettingsAction({ key: 'FINES', values })).resolves.toEqual({
+      ok: true,
+      values,
+    });
+    expect(mocks.transactionClient.companyModuleSetting.upsert).toHaveBeenCalledWith({
+      where: { companyId_key: { companyId: 'company-1', key: 'FINES' } },
+      create: { companyId: 'company-1', key: 'FINES', enabled: true, configuration: values },
+      update: { configuration: values },
+      select: { id: true },
+    });
+    expect(mocks.transactionClient.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        companyId: 'company-1',
+        entityId: 'company-module-settings:company-1:FINES',
+        changes: {
+          before: { automaticSync: true, syncIntervalMinutes: 60, notifyOnNewFine: true },
+          after: values,
+        },
+      }),
+      select: { id: true },
+    });
+    expect(mocks.revalidatePath).toHaveBeenCalledWith('/profile');
+  });
+
+  it('rejects unknown settings before mutation', async () => {
+    await expect(
+      saveCompanyModuleSettingsAction({
+        key: 'FINES',
+        values: {
+          automaticSync: true,
+          syncIntervalMinutes: 60,
+          notifyOnNewFine: true,
+          accessToken: 'must-not-be-saved',
+        },
+      }),
+    ).resolves.toEqual({ ok: false, message: 'Проверьте значения настроек.' });
+    expect(mocks.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('denies generic settings changes to a non-owner', async () => {
+    mocks.getAccess.mockResolvedValue({
+      userId: 'user-2',
+      email: 'member@example.test',
+      companyId: 'company-1',
+      canManage: false,
+    });
+
+    await expect(
+      saveCompanyModuleSettingsAction({
+        key: 'GEOFENCES',
+        values: { earlyWarningKm: 10, warningKm: 5, criticalKm: 1 },
+      }),
+    ).resolves.toEqual({ ok: false, message: 'Управление доступно только владельцу.' });
+    expect(mocks.prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('does not expose a false switch for backups', async () => {

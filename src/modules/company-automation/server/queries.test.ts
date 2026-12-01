@@ -81,6 +81,8 @@ describe('getCompanyModuleCards', () => {
     expect(cards?.find((card) => card.key === 'GLONASSSOFT')?.lastSuccessAt).toBe(
       '2026-11-17T08:00:00.000Z',
     );
+    expect(cards?.every((card) => card.canConfigure)).toBe(true);
+    expect(cards?.find((card) => card.key === 'GEOFENCES')?.settingsKind).toBe('GENERIC');
     expect(JSON.stringify(cards)).not.toMatch(/tokenEncrypted|passwordEncrypted|usernameEncrypted/);
     expect(mocks.prisma.companyModuleSetting.findMany).toHaveBeenCalledWith({
       where: { companyId: 'company-1' },

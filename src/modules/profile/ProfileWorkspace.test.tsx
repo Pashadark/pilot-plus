@@ -121,6 +121,8 @@ const automationModules: CompanyModuleCardData[] = COMPANY_MODULES.map((definiti
   lastSuccessAt: null,
   error: null,
   connectionHref: null,
+  settingsKind: definition.key === 'DIADOC' ? 'DIADOC' : 'GENERIC',
+  canConfigure: true,
   rating: { average: null, count: 0, userScore: null },
 }));
 

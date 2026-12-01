@@ -9,7 +9,14 @@ import { setAvitoControl } from '@/modules/leads/avito/control';
 import { decryptField, encryptField } from '@/services/security/field-encryption';
 
 import { COMPANY_MODULE_BY_KEY } from '../modules';
-import { COMPANY_MODULE_KEYS, type CompanyModuleKey } from '../types';
+import { MODULE_SETTINGS_DEFINITIONS } from '../settings-definition';
+import { parseCompanyModuleSettings } from '../settings-schema';
+import {
+  COMPANY_MODULE_KEYS,
+  type CompanyModuleKey,
+  type ModuleSettingValue,
+  type ModuleSettingsValues,
+} from '../types';
 import { getCompanyAutomationAccess } from './access';
 
 const inputSchema = z.object({
@@ -22,6 +29,13 @@ const ratingInputSchema = z.object({
   score: z.number().int().min(1).max(5),
 });
 
+const moduleSettingsInputSchema = z
+  .object({
+    key: z.enum(COMPANY_MODULE_KEYS),
+    values: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+  })
+  .strict();
+
 const diadocSettingsSchema = z.object({
   environment: z.enum(['TEST', 'PRODUCTION']),
   boxId: z.string().trim().min(1).max(191),
@@ -33,6 +47,116 @@ function encryptionKey() {
   const value = process.env.CLIENT_DATA_ENCRYPTION_KEY;
   if (!value) throw new Error('ENCRYPTION_NOT_CONFIGURED');
   return value;
+}
+
+function safeSettingsObject(value: unknown): ModuleSettingsValues {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+
+  const result: ModuleSettingsValues = {};
+  for (const [key, candidate] of Object.entries(value)) {
+    if (
+      typeof candidate === 'string' ||
+      typeof candidate === 'number' ||
+      typeof candidate === 'boolean'
+    ) {
+      result[key] = candidate as ModuleSettingValue;
+    }
+  }
+  return result;
+}
+
+function settingsWithDefaults(key: Exclude<CompanyModuleKey, 'DIADOC'>, value: unknown) {
+  const defaults = MODULE_SETTINGS_DEFINITIONS[key].defaults;
+  try {
+    return parseCompanyModuleSettings(key, { ...defaults, ...safeSettingsObject(value) });
+  } catch {
+    return { ...defaults };
+  }
+}
+
+export async function getCompanyModuleSettingsAction(key: CompanyModuleKey) {
+  const access = await getCompanyAutomationAccess();
+  if (!access) return { ok: false as const, message: 'Требуется авторизация.' };
+  if (!COMPANY_MODULE_KEYS.includes(key) || key === 'DIADOC') {
+    return { ok: false as const, message: 'Для модуля используются отдельные настройки.' };
+  }
+
+  const stored = await prisma.companyModuleSetting.findUnique({
+    where: { companyId_key: { companyId: access.companyId, key } },
+    select: { configuration: true },
+  });
+
+  return {
+    ok: true as const,
+    values: settingsWithDefaults(key, stored?.configuration),
+  };
+}
+
+export async function saveCompanyModuleSettingsAction(input: {
+  key: CompanyModuleKey;
+  values: ModuleSettingsValues;
+}) {
+  const parsedInput = moduleSettingsInputSchema.safeParse(input);
+  if (!parsedInput.success || parsedInput.data.key === 'DIADOC') {
+    return { ok: false as const, message: 'Проверьте значения настроек.' };
+  }
+  const key = parsedInput.data.key;
+
+  const access = await getCompanyAutomationAccess();
+  if (!access?.canManage) {
+    return { ok: false as const, message: 'Управление доступно только владельцу.' };
+  }
+
+  let values: ModuleSettingsValues;
+  try {
+    values = parseCompanyModuleSettings(key, parsedInput.data.values);
+  } catch {
+    return { ok: false as const, message: 'Проверьте значения настроек.' };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const previous = await tx.companyModuleSetting.findUnique({
+        where: {
+          companyId_key: { companyId: access.companyId, key },
+        },
+        select: { configuration: true },
+      });
+      const before = settingsWithDefaults(key, previous?.configuration);
+
+      await tx.companyModuleSetting.upsert({
+        where: {
+          companyId_key: { companyId: access.companyId, key },
+        },
+        create: {
+          companyId: access.companyId,
+          key,
+          enabled: true,
+          configuration: values,
+        },
+        update: { configuration: values },
+        select: { id: true },
+      });
+      await tx.auditLog.create({
+        data: {
+          companyId: access.companyId,
+          actorUserId: access.userId,
+          actorEmailSnapshot: access.email,
+          action: 'UPDATE',
+          entityType: 'SYSTEM',
+          entityId: `company-module-settings:${access.companyId}:${key}`,
+          entityLabel: COMPANY_MODULE_BY_KEY[key].title,
+          changes: { before, after: values },
+        },
+        select: { id: true },
+      });
+    });
+
+    revalidatePath('/profile');
+    return { ok: true as const, values };
+  } catch {
+    return { ok: false as const, message: 'Не удалось сохранить настройки. Повторите попытку.' };
+  }
 }
 
 export async function getDiadocSettingsAction() {
@@ -179,10 +303,7 @@ export async function saveDiadocSettingsAction(input: {
   }
 }
 
-export async function rateCompanyModuleAction(input: {
-  key: CompanyModuleKey;
-  score: number;
-}) {
+export async function rateCompanyModuleAction(input: { key: CompanyModuleKey; score: number }) {
   const parsed = ratingInputSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false as const, message: 'Оценка должна быть от 1 до 5.' };

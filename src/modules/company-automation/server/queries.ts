@@ -123,7 +123,13 @@ export async function getCompanyModuleCards(): Promise<CompanyModuleCardData[] |
   };
 
   return COMPANY_MODULES.map((definition): CompanyModuleCardData => {
-    const base = { ...definition, connectionHref: null, rating: ratingFor(definition.key) };
+    const base = {
+      ...definition,
+      connectionHref: null,
+      rating: ratingFor(definition.key),
+      canConfigure: access.canManage,
+      settingsKind: definition.key === 'DIADOC' ? ('DIADOC' as const) : ('GENERIC' as const),
+    };
 
     if (definition.key === 'AVITO') {
       const connected = Boolean(avitoDialogue);
