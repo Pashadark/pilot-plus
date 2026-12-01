@@ -1,13 +1,5 @@
 import Image from 'next/image';
-import {
-  FiActivity,
-  FiCalendar,
-  FiDatabase,
-  FiFileText,
-  FiMap,
-  FiRefreshCw,
-  FiTool,
-} from 'react-icons/fi';
+import { FiActivity, FiCalendar, FiDatabase, FiFileText, FiMap, FiTool } from 'react-icons/fi';
 import { SiTelegram } from 'react-icons/si';
 
 import type { CompanyModuleIcon, CompanyModuleKey } from '../types';
@@ -48,11 +40,6 @@ const internalIcons = {
     icon: FiDatabase,
     surface: 'bg-[#edf0f4] dark:bg-[#343438]',
     foreground: 'text-[#657080] dark:text-[#d4d4da]',
-  },
-  ONE_C: {
-    icon: FiRefreshCw,
-    surface: 'bg-[#fff4d8] dark:bg-[#41371f]',
-    foreground: 'text-[#c58a00] dark:text-[#f3c14f]',
   },
 } satisfies Partial<Record<CompanyModuleKey, IconPresentation>>;
 
@@ -115,6 +102,26 @@ export function CompanyModuleIconView({
           alt=""
           width={30}
           height={28}
+          aria-hidden="true"
+        />
+      </span>
+    );
+  }
+
+  if (moduleKey === 'ONE_C') {
+    return (
+      <span
+        role="img"
+        aria-label={title}
+        data-testid="company-module-icon"
+        className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-[14px] bg-[#ffdd00] shadow-[inset_0_0_0_1px_rgba(17,24,39,0.08)]"
+      >
+        <Image
+          src="/integrations/1c-logo.png"
+          alt=""
+          width={40}
+          height={27}
+          className="h-auto w-10"
           aria-hidden="true"
         />
       </span>

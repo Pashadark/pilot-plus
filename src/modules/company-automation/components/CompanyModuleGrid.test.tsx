@@ -97,6 +97,9 @@ describe('CompanyModuleGrid', () => {
     render(<CompanyModuleGrid initialItems={moduleFixtures} />);
 
     expect(screen.getByRole('heading', { name: '1С' })).toBeTruthy();
+    expect(
+      screen.getByRole('img', { name: '1С' }).querySelector('img')?.getAttribute('src'),
+    ).toContain('1c-logo.png');
     expect(screen.getAllByText('Скоро')).toHaveLength(2);
     expect(
       screen.getByText(/Синхронизирует с 1С клиентов, договоры аренды, платежи и штрафы/),
