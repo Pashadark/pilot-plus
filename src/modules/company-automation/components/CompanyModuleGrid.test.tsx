@@ -14,9 +14,14 @@ import { CompanyModuleGrid } from './CompanyModuleGrid';
 
 const moduleFixtures: CompanyModuleCardData[] = COMPANY_MODULES.map((definition) => ({
   ...definition,
-  status: definition.key === 'BACKUPS' ? 'NOT_CONNECTED' : 'ENABLED',
-  enabled: definition.key !== 'BACKUPS',
-  canToggle: definition.key !== 'BACKUPS',
+  status:
+    definition.key === 'ONE_C'
+      ? 'COMING_SOON'
+      : definition.key === 'BACKUPS'
+        ? 'NOT_CONNECTED'
+        : 'ENABLED',
+  enabled: definition.key !== 'BACKUPS' && definition.key !== 'ONE_C',
+  canToggle: definition.key !== 'BACKUPS' && definition.key !== 'ONE_C',
   lastSuccessAt: null,
   error: null,
   connectionHref: null,
@@ -28,10 +33,10 @@ describe('CompanyModuleGrid', () => {
     vi.clearAllMocks();
   });
 
-  it('renders ten module cards with title, description and status', () => {
+  it('renders eleven module cards with title, description and status', () => {
     render(<CompanyModuleGrid initialItems={moduleFixtures} />);
 
-    expect(screen.getAllByRole('article')).toHaveLength(10);
+    expect(screen.getAllByRole('article')).toHaveLength(11);
     expect(screen.getByRole('heading', { name: 'Опасное вождение' })).toBeTruthy();
     expect(screen.getAllByText('Включено')).toHaveLength(9);
     expect(screen.getByText('Не подключено')).toBeTruthy();
@@ -43,7 +48,7 @@ describe('CompanyModuleGrid', () => {
     const grid = screen.getByTestId('company-module-grid');
     expect(grid.className).toContain('md:grid-cols-2');
     expect(grid.className).toContain('xl:grid-cols-3');
-    expect(screen.getAllByTestId('company-module-icon')).toHaveLength(10);
+    expect(screen.getAllByTestId('company-module-icon')).toHaveLength(11);
     expect(screen.getByRole('img', { name: 'Авито' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Рабочий бот' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'ГЛОНАСССофт' })).toBeTruthy();
@@ -62,8 +67,8 @@ describe('CompanyModuleGrid', () => {
     expect(enabledStatus.className).toContain('text-[10px]');
     expect(enabledStatus.querySelector('[aria-hidden]')?.className).toContain('size-1');
     expect(screen.getAllByText('Версия 1.0.0')).toHaveLength(10);
-    expect(screen.getAllByText('Pashadark')).toHaveLength(10);
-    expect(screen.getAllByText('Актуальная версия')).toHaveLength(9);
+    expect(screen.getAllByText('Pashadark')).toHaveLength(11);
+    expect(screen.getAllByText('Актуальная версия')).toHaveLength(10);
   });
 
   it('shows a safe test update action only for Avito', () => {
@@ -85,9 +90,21 @@ describe('CompanyModuleGrid', () => {
     expect(
       screen.getByText(/Принимает новые обращения по аренде, уточняет автомобиль и даты/),
     ).toBeTruthy();
+    expect(screen.getByText(/Сравнивает GPS-точки с разрешённой территорией аренды/)).toBeTruthy();
+  });
+
+  it('explains the planned 1C synchronization without offering a connection', () => {
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    expect(screen.getByRole('heading', { name: '1С' })).toBeTruthy();
+    expect(screen.getAllByText('Скоро')).toHaveLength(2);
     expect(
-      screen.getByText(/Сравнивает GPS-точки с разрешённой территорией аренды/),
+      screen.getByText(/Синхронизирует с 1С клиентов, договоры аренды, платежи и штрафы/),
     ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Модуль 1С скоро' }).hasAttribute('disabled')).toBe(
+      true,
+    );
+    expect(screen.queryByRole('button', { name: 'Подключить 1с' })).toBeNull();
   });
 
   it('renders a switch only for controllable modules', () => {

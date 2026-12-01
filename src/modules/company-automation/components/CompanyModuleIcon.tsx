@@ -5,6 +5,7 @@ import {
   FiDatabase,
   FiFileText,
   FiMap,
+  FiRefreshCw,
   FiTool,
 } from 'react-icons/fi';
 import { SiTelegram } from 'react-icons/si';
@@ -47,6 +48,11 @@ const internalIcons = {
     icon: FiDatabase,
     surface: 'bg-[#edf0f4] dark:bg-[#343438]',
     foreground: 'text-[#657080] dark:text-[#d4d4da]',
+  },
+  ONE_C: {
+    icon: FiRefreshCw,
+    surface: 'bg-[#fff4d8] dark:bg-[#41371f]',
+    foreground: 'text-[#c58a00] dark:text-[#f3c14f]',
   },
 } satisfies Partial<Record<CompanyModuleKey, IconPresentation>>;
 

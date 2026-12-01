@@ -29,6 +29,9 @@ export async function setCompanyModuleAction(input: { key: CompanyModuleKey; ena
   }
 
   const { key, enabled } = parsed.data;
+  if (key === 'ONE_C') {
+    return { ok: false as const, message: 'Модуль пока готовится к подключению.' };
+  }
   if (key === 'BACKUPS') {
     return { ok: false as const, message: 'Сначала подключите модуль.' };
   }

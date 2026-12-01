@@ -102,6 +102,15 @@ export const COMPANY_MODULES: readonly CompanyModuleDefinition[] = [
     version: '1.0.0',
     author: 'Pashadark',
   },
+  {
+    key: 'ONE_C',
+    title: '1С',
+    description:
+      'Синхронизирует с 1С клиентов, договоры аренды, платежи и штрафы. Обмен данными и настройка подключения появятся в следующей версии.',
+    icon: 'refresh',
+    version: '0.1.0',
+    author: 'Pashadark',
+  },
 ] as const;
 
 export const COMPANY_MODULE_BY_KEY = Object.fromEntries(

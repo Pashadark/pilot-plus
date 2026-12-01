@@ -49,11 +49,17 @@ describe('getCompanyModuleCards', () => {
     });
   });
 
-  it('returns ten safe module cards for the current company', async () => {
+  it('returns eleven safe module cards for the current company', async () => {
     const cards = await getCompanyModuleCards();
 
-    expect(cards).toHaveLength(10);
+    expect(cards).toHaveLength(11);
     expect(cards?.find((card) => card.key === 'AVITO')?.status).toBe('ENABLED');
+    expect(cards?.find((card) => card.key === 'ONE_C')).toMatchObject({
+      status: 'COMING_SOON',
+      enabled: false,
+      canToggle: false,
+      connectionHref: null,
+    });
     expect(cards?.find((card) => card.key === 'GLONASSSOFT')?.lastSuccessAt).toBe(
       '2026-11-17T08:00:00.000Z',
     );

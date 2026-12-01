@@ -9,11 +9,13 @@ export const COMPANY_MODULE_KEYS = [
   'RETURNS_AND_PAYMENTS',
   'FINES',
   'BACKUPS',
+  'ONE_C',
 ] as const;
 
 export type CompanyModuleKey = (typeof COMPANY_MODULE_KEYS)[number];
 
-export type CompanyModuleStatus = 'ENABLED' | 'DISABLED' | 'ERROR' | 'NOT_CONNECTED';
+export type CompanyModuleStatus =
+  'ENABLED' | 'DISABLED' | 'ERROR' | 'NOT_CONNECTED' | 'COMING_SOON';
 
 export type CompanyModuleCardData = {
   key: CompanyModuleKey;
@@ -41,4 +43,5 @@ export type CompanyModuleIcon =
   | 'tool'
   | 'calendar'
   | 'file'
-  | 'database';
+  | 'database'
+  | 'refresh';

@@ -153,6 +153,17 @@ export async function getCompanyModuleCards(): Promise<CompanyModuleCardData[] |
       };
     }
 
+    if (definition.key === 'ONE_C') {
+      return {
+        ...base,
+        enabled: false,
+        status: 'COMING_SOON',
+        canToggle: false,
+        lastSuccessAt: null,
+        error: null,
+      };
+    }
+
     if (definition.key === 'BACKUPS') {
       return {
         ...base,

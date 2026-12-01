@@ -88,4 +88,12 @@ describe('setCompanyModuleAction', () => {
     });
     expect(mocks.prisma.$transaction).not.toHaveBeenCalled();
   });
+
+  it('does not allow the 1C placeholder to create settings', async () => {
+    await expect(setCompanyModuleAction({ key: 'ONE_C', enabled: true })).resolves.toEqual({
+      ok: false,
+      message: 'Модуль пока готовится к подключению.',
+    });
+    expect(mocks.prisma.$transaction).not.toHaveBeenCalled();
+  });
 });
