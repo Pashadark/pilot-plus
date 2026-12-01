@@ -10,6 +10,8 @@ const KNOWN_MAINTENANCE_STATUSES = new Set([
   'COMPLETED',
   'OVERDUE',
   'CANCELLED',
+  'DAMAGE_REPORTED',
+  'WAITING_REPAIR',
 ]);
 
 export function getMaintenanceMigrationPreflightError(

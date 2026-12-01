@@ -24,6 +24,8 @@ describe('maintenance migration preflight', () => {
       getMaintenanceMigrationPreflightError([
         { status: 'PLANNED', rowCount: 2, nonDerivableOverdueCount: 0 },
         { status: 'OVERDUE', rowCount: 3, nonDerivableOverdueCount: 0 },
+        { status: 'DAMAGE_REPORTED', rowCount: 1, nonDerivableOverdueCount: 0 },
+        { status: 'WAITING_REPAIR', rowCount: 1, nonDerivableOverdueCount: 0 },
       ]),
     ).toBeNull();
   });
