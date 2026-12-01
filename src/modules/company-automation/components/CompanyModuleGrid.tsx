@@ -2,16 +2,24 @@
 
 import { useState } from 'react';
 
-import type { CompanyModuleCardData, CompanyModuleKey } from '../types';
+import type {
+  CompanyModuleCardData,
+  CompanyModuleKey,
+  ModuleRatingData,
+} from '../types';
 import { setCompanyModuleAction } from '../server/actions';
 import { CompanyModuleCard } from './CompanyModuleCard';
 import { DiadocSettingsDrawer } from './DiadocSettingsDrawer';
+import { ModuleInfoDrawer } from './ModuleInfoDrawer';
 
 export function CompanyModuleGrid({ initialItems }: { initialItems: CompanyModuleCardData[] }) {
   const [items, setItems] = useState(initialItems);
   const [pendingKey, setPendingKey] = useState<CompanyModuleKey | null>(null);
   const [errors, setErrors] = useState<Partial<Record<CompanyModuleKey, string>>>({});
   const [diadocSettingsOpen, setDiadocSettingsOpen] = useState(false);
+  const [infoModuleKey, setInfoModuleKey] = useState<CompanyModuleKey | null>(null);
+
+  const infoModule = items.find((item) => item.key === infoModuleKey) ?? null;
 
   async function toggle(item: CompanyModuleCardData) {
     if (pendingKey) return;
@@ -44,7 +52,7 @@ export function CompanyModuleGrid({ initialItems }: { initialItems: CompanyModul
     <>
       <div
         data-testid="company-module-grid"
-        className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3"
+        className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-2"
       >
         {items.map((item) => (
           <CompanyModuleCard
@@ -53,12 +61,27 @@ export function CompanyModuleGrid({ initialItems }: { initialItems: CompanyModul
             pending={pendingKey === item.key}
             error={errors[item.key]}
             onToggle={toggle}
+            onOpenInfo={(candidate) => setInfoModuleKey(candidate.key)}
             onOpenSettings={(candidate) => {
               if (candidate.settingsKind === 'DIADOC') setDiadocSettingsOpen(true);
+            }}
+            onRatingSaved={(candidate, rating: ModuleRatingData) => {
+              setItems((current) =>
+                current.map((moduleItem) =>
+                  moduleItem.key === candidate.key ? { ...moduleItem, rating } : moduleItem,
+                ),
+              );
             }}
           />
         ))}
       </div>
+      <ModuleInfoDrawer
+        item={infoModule}
+        open={infoModule !== null}
+        onOpenChange={(open) => {
+          if (!open) setInfoModuleKey(null);
+        }}
+      />
       <DiadocSettingsDrawer
         open={diadocSettingsOpen}
         onOpenChange={setDiadocSettingsOpen}

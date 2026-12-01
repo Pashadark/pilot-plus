@@ -7,13 +7,19 @@ import type { CompanyModuleCardData } from '../types';
 
 const actionMocks = vi.hoisted(() => ({
   setCompanyModuleAction: vi.fn(),
+  rateCompanyModuleAction: vi.fn(),
   getDiadocSettingsAction: vi.fn(),
   saveDiadocSettingsAction: vi.fn(),
 }));
+const toastMocks = vi.hoisted(() => ({ showToast: vi.fn() }));
 vi.mock('../server/actions', () => ({
   setCompanyModuleAction: actionMocks.setCompanyModuleAction,
+  rateCompanyModuleAction: actionMocks.rateCompanyModuleAction,
   getDiadocSettingsAction: actionMocks.getDiadocSettingsAction,
   saveDiadocSettingsAction: actionMocks.saveDiadocSettingsAction,
+}));
+vi.mock('@/shared/providers/ToastProvider', () => ({
+  useToast: () => toastMocks,
 }));
 
 import { CompanyModuleGrid } from './CompanyModuleGrid';
@@ -33,6 +39,10 @@ const moduleFixtures: CompanyModuleCardData[] = COMPANY_MODULES.map((definition)
   connectionHref: null,
   settingsKind: definition.key === 'DIADOC' ? 'DIADOC' : undefined,
   canConfigure: definition.key === 'DIADOC',
+  rating:
+    definition.key === 'DIADOC'
+      ? { average: 4, count: 2, userScore: null }
+      : { average: null, count: 0, userScore: null },
 }));
 
 describe('CompanyModuleGrid', () => {
@@ -50,12 +60,12 @@ describe('CompanyModuleGrid', () => {
     expect(screen.getAllByText('Выключено')).toHaveLength(3);
   });
 
-  it('uses a responsive three-column grid and accessible module graphics', () => {
+  it('uses a responsive two-column grid and accessible module graphics', () => {
     render(<CompanyModuleGrid initialItems={moduleFixtures} />);
 
     const grid = screen.getByTestId('company-module-grid');
     expect(grid.className).toContain('md:grid-cols-2');
-    expect(grid.className).toContain('xl:grid-cols-3');
+    expect(grid.className).toContain('xl:grid-cols-2');
     expect(screen.getAllByTestId('company-module-icon')).toHaveLength(12);
     expect(screen.getByRole('img', { name: 'Авито' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Рабочий бот' })).toBeTruthy();
@@ -158,6 +168,39 @@ describe('CompanyModuleGrid', () => {
     expect(screen.getByLabelText(/API Key/).getAttribute('placeholder')).toBe('Сохранён');
     expect(screen.getByLabelText(/Токен доступа/).getAttribute('placeholder')).toBe('Сохранён');
     expect(screen.getByRole('button', { name: 'Проверить и сохранить' })).toBeTruthy();
+  });
+
+  it('uses the approved layout with information, changelog, rating, divider and footer', async () => {
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    expect(screen.getAllByRole('button', { name: /Информация:/ })).toHaveLength(12);
+    expect(screen.getAllByText('Что нового · 0.1.0')).toHaveLength(2);
+    expect(screen.getByTestId('module-card-divider-DIADOC')).toBeTruthy();
+    expect(screen.getAllByText('Разработчик:')).toHaveLength(12);
+    expect(screen.getByText('4,0 · 2 оценки')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Информация: Контур.Диадок' }));
+    expect(await screen.findByRole('dialog', { name: 'О модуле Контур.Диадок' })).toBeTruthy();
+    expect(screen.getByText('Отправка и получение документов')).toBeTruthy();
+    expect(screen.getAllByText('Добавлены настройки организации и Box ID')).toHaveLength(2);
+  });
+
+  it('saves a module rating and updates the aggregate after confirmation', async () => {
+    actionMocks.rateCompanyModuleAction.mockResolvedValue({
+      ok: true,
+      rating: { average: 4.5, count: 2, userScore: 5 },
+    });
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Оценить Контур.Диадок на 5 из 5' }));
+
+    expect(actionMocks.rateCompanyModuleAction).toHaveBeenCalledWith({ key: 'DIADOC', score: 5 });
+    expect(await screen.findByText('4,5 · 2 оценки')).toBeTruthy();
+    expect(
+      screen.getByRole('radio', { name: 'Оценить Контур.Диадок на 5 из 5' }).getAttribute(
+        'aria-checked',
+      ),
+    ).toBe('true');
   });
 
   it('keeps the old state until the server confirms success', () => {

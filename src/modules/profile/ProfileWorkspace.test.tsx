@@ -121,6 +121,7 @@ const automationModules: CompanyModuleCardData[] = COMPANY_MODULES.map((definiti
   lastSuccessAt: null,
   error: null,
   connectionHref: null,
+  rating: { average: null, count: 0, userScore: null },
 }));
 
 function renderProfile() {
