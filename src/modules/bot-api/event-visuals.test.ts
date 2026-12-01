@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { GROUP_EVENT_VISUAL_KEYS, groupEventVisualUrl } from './event-visuals';
+import {
+  EVENT_VISUAL_KEYS,
+  GROUP_EVENT_VISUAL_KEYS,
+  SITE_STATUS_VISUAL_KEYS,
+  groupEventVisualUrl,
+} from './event-visuals';
 
 const BASE = 'https://supapro.ru/bot-events/v1';
 
@@ -70,6 +75,9 @@ describe('group event visuals', () => {
   it('keeps the manifest complete and rejects unknown events', () => {
     expect(GROUP_EVENT_VISUAL_KEYS).toHaveLength(31);
     expect(new Set(GROUP_EVENT_VISUAL_KEYS).size).toBe(31);
+    expect(SITE_STATUS_VISUAL_KEYS).toEqual(['site-updating', 'site-down', 'site-restored']);
+    expect(EVENT_VISUAL_KEYS).toHaveLength(34);
+    expect(new Set(EVENT_VISUAL_KEYS).size).toBe(34);
     expect(groupEventVisualUrl({ template: 'UNKNOWN' })).toBeNull();
     expect(groupEventVisualUrl({ template: 'OPERATIONAL_ALERT', kind: 'UNKNOWN' })).toBeNull();
     expect(groupEventVisualUrl({ template: 'RENTAL_LIFECYCLE' })).toBeNull();

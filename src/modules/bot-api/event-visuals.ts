@@ -34,6 +34,17 @@ export const GROUP_EVENT_VISUAL_KEYS = [
   'unpaid-fines',
 ] as const;
 
+export const SITE_STATUS_VISUAL_KEYS = [
+  'site-updating',
+  'site-down',
+  'site-restored',
+] as const;
+
+export const EVENT_VISUAL_KEYS = [
+  ...GROUP_EVENT_VISUAL_KEYS,
+  ...SITE_STATUS_VISUAL_KEYS,
+] as const;
+
 export type GroupEventVisualKey = (typeof GROUP_EVENT_VISUAL_KEYS)[number];
 
 type OperationalKind =

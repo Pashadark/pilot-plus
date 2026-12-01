@@ -79,8 +79,11 @@ describe('Next deployment versioning', () => {
     expect(nginx).toContain('location = /__supapro-not-ready');
     expect(nginx).toContain('if (-f /run/supapro-maintenance.flag)');
     expect(nginx).toContain('proxy_intercept_errors on;');
-    expect(nginx).toContain('map $http_next_router_prefetch $supapro_background_prefetch');
-    expect(nginx).toContain('"1" 1;');
+    expect(nginx).toContain(
+      'map "$http_next_router_prefetch:$uri" $supapro_background_prefetch',
+    );
+    expect(nginx).toContain('"~^1:/profile$" 0;');
+    expect(nginx).toContain('"~^1:" 1;');
     expect(nginx).toContain('if ($supapro_background_prefetch)');
     expect(nginx).toContain('return 444;');
     expect(nginx).toContain('location ~ ^/assets/[A-Za-z0-9._-]+/_next/(.*)$');
