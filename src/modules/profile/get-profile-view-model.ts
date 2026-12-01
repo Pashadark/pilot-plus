@@ -38,7 +38,25 @@ export async function getProfileViewModel(
           role: true,
           company: {
             select: {
+              id: true,
               name: true,
+              legalName: true,
+              entrepreneurName: true,
+              inn: true,
+              kpp: true,
+              ogrn: true,
+              ogrnip: true,
+              registrationDate: true,
+              registrationAuthority: true,
+              okved: true,
+              legalAddress: true,
+              bankName: true,
+              settlementAccount: true,
+              bik: true,
+              correspondentAccount: true,
+              phone: true,
+              email: true,
+              edoParticipantId: true,
               contractCity: true,
               actualAddress: true,
               directorName: true,
@@ -79,6 +97,8 @@ export async function getProfileViewModel(
   const membership = record?.memberships[0];
   const role = buildProfileRole(session.user.role, membership?.role ?? null);
   const company = membership?.company;
+  const canManage =
+    session.user.role === 'SUPER_ADMIN' || membership?.role === 'COMPANY_ADMIN';
   const lastLoginAt = record?.sessions[0]?.createdAt ?? new Date();
   const members = (company?.members ?? []).map((membership) => {
     const memberRole = buildProfileRole(membership.user.role, membership.role);
@@ -104,8 +124,31 @@ export async function getProfileViewModel(
       : null,
     role,
     company: {
+      id: company?.id ?? null,
       name: company?.name ?? 'СУПА ПРО',
       office: company?.contractCity ?? company?.actualAddress ?? 'Москва',
+      canManage,
+      card: {
+        name: company?.name ?? '',
+        legalName: company?.legalName ?? '',
+        entrepreneurName: company?.entrepreneurName ?? '',
+        inn: company?.inn ?? '',
+        kpp: company?.kpp ?? '',
+        ogrn: company?.ogrn ?? '',
+        ogrnip: company?.ogrnip ?? '',
+        registrationDate: company?.registrationDate?.toISOString().slice(0, 10) ?? '',
+        registrationAuthority: company?.registrationAuthority ?? '',
+        okved: company?.okved ?? '',
+        legalAddress: company?.legalAddress ?? '',
+        actualAddress: company?.actualAddress ?? '',
+        bankName: company?.bankName ?? '',
+        settlementAccount: company?.settlementAccount ?? '',
+        bik: company?.bik ?? '',
+        correspondentAccount: company?.correspondentAccount ?? '',
+        phone: company?.phone ?? '',
+        email: company?.email ?? '',
+        edoParticipantId: company?.edoParticipantId ?? '',
+      },
       legalRole:
         session.user.role === 'SUPER_ADMIN'
           ? 'Основатель и владелец'

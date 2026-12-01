@@ -1,5 +1,7 @@
 import type { SafeUser } from '@/modules/auth/types';
 
+import type { CompanyCardDetails } from './company-card';
+
 export type CompanyProfileRole = 'COMPANY_ADMIN' | 'DISPATCHER' | 'DRIVER' | 'VIEWER';
 
 export type ProfileRoleView = {
@@ -12,9 +14,12 @@ export type ProfileViewModel = {
   user: SafeUser;
   bannerUrl: string | null;
   company: {
+    id: string | null;
     name: string;
     office: string;
     legalRole: string;
+    canManage: boolean;
+    card: CompanyCardDetails;
     members: Array<{
       id: string;
       name: string;
