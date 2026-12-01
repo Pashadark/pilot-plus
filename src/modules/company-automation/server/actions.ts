@@ -17,6 +17,11 @@ const inputSchema = z.object({
   enabled: z.boolean(),
 });
 
+const ratingInputSchema = z.object({
+  key: z.enum(COMPANY_MODULE_KEYS),
+  score: z.number().int().min(1).max(5),
+});
+
 const diadocSettingsSchema = z.object({
   environment: z.enum(['TEST', 'PRODUCTION']),
   boxId: z.string().trim().min(1).max(191),
@@ -171,6 +176,57 @@ export async function saveDiadocSettingsAction(input: {
       TIMEOUT: 'Диадок не ответил вовремя. Повторите попытку.',
     };
     return { ok: false as const, message: messages[code] ?? 'Не удалось проверить подключение.' };
+  }
+}
+
+export async function rateCompanyModuleAction(input: {
+  key: CompanyModuleKey;
+  score: number;
+}) {
+  const parsed = ratingInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false as const, message: 'Оценка должна быть от 1 до 5.' };
+  }
+
+  const access = await getCompanyAutomationAccess();
+  if (!access) return { ok: false as const, message: 'Требуется авторизация.' };
+
+  try {
+    const rating = await prisma.$transaction(async (tx) => {
+      await tx.companyModuleRating.upsert({
+        where: {
+          companyId_userId_key: {
+            companyId: access.companyId,
+            userId: access.userId,
+            key: parsed.data.key,
+          },
+        },
+        create: {
+          companyId: access.companyId,
+          userId: access.userId,
+          key: parsed.data.key,
+          score: parsed.data.score,
+        },
+        update: { score: parsed.data.score },
+      });
+
+      const aggregate = await tx.companyModuleRating.aggregate({
+        where: { companyId: access.companyId, key: parsed.data.key },
+        _avg: { score: true },
+        _count: { _all: true },
+      });
+
+      return {
+        average: aggregate._avg.score,
+        count: aggregate._count._all,
+        userScore: parsed.data.score,
+      };
+    });
+
+    revalidatePath('/profile');
+    return { ok: true as const, rating };
+  } catch {
+    return { ok: false as const, message: 'Не удалось сохранить оценку. Повторите попытку.' };
   }
 }
 

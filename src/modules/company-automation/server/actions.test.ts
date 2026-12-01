@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => {
     telematicsIntegration: { findUnique: vi.fn(), update: vi.fn() },
     fineIntegration: { findUnique: vi.fn(), update: vi.fn() },
     diadocIntegration: { findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn() },
+    companyModuleRating: { upsert: vi.fn(), aggregate: vi.fn() },
     auditLog: { create: vi.fn() },
   };
   return {
@@ -42,7 +43,7 @@ vi.mock('./access', () => ({ getCompanyAutomationAccess: mocks.getAccess }));
 
 import * as actions from './actions';
 
-const { setCompanyModuleAction } = actions;
+const { rateCompanyModuleAction, setCompanyModuleAction } = actions;
 
 describe('setCompanyModuleAction', () => {
   beforeEach(() => {
@@ -58,6 +59,11 @@ describe('setCompanyModuleAction', () => {
     mocks.transactionClient.diadocIntegration.findUnique.mockResolvedValue(null);
     mocks.prisma.diadocIntegration.findUnique.mockResolvedValue(null);
     mocks.transactionClient.diadocIntegration.upsert.mockResolvedValue({ enabled: true });
+    mocks.transactionClient.companyModuleRating.upsert.mockResolvedValue({ score: 5 });
+    mocks.transactionClient.companyModuleRating.aggregate.mockResolvedValue({
+      _avg: { score: 4.5 },
+      _count: { _all: 2 },
+    });
     mocks.getBox.mockResolvedValue({ BoxId: 'box-1', Title: 'СУПА ПРО' });
     process.env.CLIENT_DATA_ENCRYPTION_KEY = Buffer.alloc(32, 1).toString('base64');
   });
@@ -180,5 +186,49 @@ describe('setCompanyModuleAction', () => {
       },
     });
     expect(JSON.stringify(result)).not.toContain('encrypted:');
+  });
+
+  it('rejects a rating outside the supported range before mutation', async () => {
+    await expect(rateCompanyModuleAction({ key: 'DIADOC', score: 6 })).resolves.toEqual({
+      ok: false,
+      message: 'Оценка должна быть от 1 до 5.',
+    });
+    expect(mocks.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('requires an authenticated company membership to rate a module', async () => {
+    mocks.getAccess.mockResolvedValue(null);
+
+    await expect(rateCompanyModuleAction({ key: 'DIADOC', score: 5 })).resolves.toEqual({
+      ok: false,
+      message: 'Требуется авторизация.',
+    });
+    expect(mocks.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('upserts one tenant-scoped rating and returns only its aggregate', async () => {
+    const result = await rateCompanyModuleAction({ key: 'DIADOC', score: 5 });
+
+    expect(mocks.transactionClient.companyModuleRating.upsert).toHaveBeenCalledWith({
+      where: {
+        companyId_userId_key: {
+          companyId: 'company-1',
+          userId: 'user-1',
+          key: 'DIADOC',
+        },
+      },
+      create: { companyId: 'company-1', userId: 'user-1', key: 'DIADOC', score: 5 },
+      update: { score: 5 },
+    });
+    expect(mocks.transactionClient.companyModuleRating.aggregate).toHaveBeenCalledWith({
+      where: { companyId: 'company-1', key: 'DIADOC' },
+      _avg: { score: true },
+      _count: { _all: true },
+    });
+    expect(result).toEqual({
+      ok: true,
+      rating: { average: 4.5, count: 2, userScore: 5 },
+    });
+    expect(mocks.revalidatePath).toHaveBeenCalledWith('/profile');
   });
 });
