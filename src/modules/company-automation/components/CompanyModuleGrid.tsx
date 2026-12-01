@@ -93,6 +93,7 @@ export function CompanyModuleGrid({ initialItems }: { initialItems: CompanyModul
         }}
       />
       <ModuleSettingsDrawer
+        key={settingsModuleKey ?? 'closed'}
         moduleKey={settingsModuleKey === 'DIADOC' ? null : settingsModuleKey}
         open={settingsModuleKey !== null && settingsModuleKey !== 'DIADOC'}
         onOpenChange={(open) => {

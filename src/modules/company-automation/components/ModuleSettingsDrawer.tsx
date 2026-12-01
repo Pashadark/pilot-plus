@@ -31,8 +31,10 @@ export function ModuleSettingsDrawer({
   onOpenChange: (open: boolean) => void;
 }) {
   const { showToast } = useToast();
-  const [values, setValues] = useState<ModuleSettingsValues>({});
-  const [loading, setLoading] = useState(false);
+  const [values, setValues] = useState<ModuleSettingsValues>(() =>
+    moduleKey ? { ...MODULE_SETTINGS_DEFINITIONS[moduleKey].defaults } : {},
+  );
+  const [loading, setLoading] = useState(open);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -42,10 +44,6 @@ export function ModuleSettingsDrawer({
   useEffect(() => {
     if (!open || !moduleKey) return;
     let active = true;
-    setLoading(true);
-    setMessage(null);
-    setError(null);
-    setValues({ ...MODULE_SETTINGS_DEFINITIONS[moduleKey].defaults });
 
     void getCompanyModuleSettingsAction(moduleKey).then((result) => {
       if (!active) return;
