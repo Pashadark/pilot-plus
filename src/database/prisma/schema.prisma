@@ -669,6 +669,7 @@ model CompanyModuleSetting {
   company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   key           String    @db.VarChar(64)
   enabled       Boolean
+  configuration Json      @default("{}")
   lastRunAt     DateTime? @db.Timestamptz(3)
   lastSuccessAt DateTime? @db.Timestamptz(3)
   lastErrorCode String?
