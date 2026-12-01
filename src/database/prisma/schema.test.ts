@@ -103,6 +103,8 @@ describe('доменная схема автопарка', () => {
   });
 
   it('хранит реквизиты демонстрационной компании без обязательного заполнения старых записей', () => {
+    const companyModel = schema.match(/model Company \{[\s\S]*?\n\}/u)?.[0] ?? '';
+
     for (const field of [
       /inn\s+String\?/,
       /kpp\s+String\?/,
@@ -116,6 +118,11 @@ describe('доменная схема автопарка', () => {
     ]) {
       expect(schema).toMatch(field);
     }
+
+    expect(companyModel).toMatch(/registrationDate\s+DateTime\?\s+@db\.Date/u);
+    expect(companyModel).toMatch(/registrationAuthority\s+String\?/u);
+    expect(companyModel).toMatch(/okved\s+String\?/u);
+    expect(companyModel).toMatch(/edoParticipantId\s+String\?/u);
   });
 
   it('подготавливает историю без создания демонстрационной телеметрии', () => {

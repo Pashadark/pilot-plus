@@ -570,6 +570,10 @@ model Company {
   email                     String?
   legalName                 String?
   entrepreneurName          String?
+  registrationDate          DateTime?                    @db.Date
+  registrationAuthority     String?
+  okved                     String?
+  edoParticipantId          String?
   lessorBirthDate           DateTime?                    @db.Date
   lessorPassportEncrypted   String?
   ogrnip                    String?
