@@ -10,12 +10,12 @@ export const COMPANY_MODULE_KEYS = [
   'FINES',
   'BACKUPS',
   'ONE_C',
+  'DIADOC',
 ] as const;
 
 export type CompanyModuleKey = (typeof COMPANY_MODULE_KEYS)[number];
 
-export type CompanyModuleStatus =
-  'ENABLED' | 'DISABLED' | 'ERROR' | 'NOT_CONNECTED' | 'COMING_SOON';
+export type CompanyModuleStatus = 'ENABLED' | 'DISABLED' | 'ERROR';
 
 export type CompanyModuleCardData = {
   key: CompanyModuleKey;

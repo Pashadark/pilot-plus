@@ -111,6 +111,15 @@ export const COMPANY_MODULES: readonly CompanyModuleDefinition[] = [
     version: '0.1.0',
     author: 'Pashadark',
   },
+  {
+    key: 'DIADOC',
+    title: 'Контур.Диадок',
+    description:
+      'Автоматизирует обмен юридически значимыми электронными документами: отправку, получение и контроль статусов через API Диадока.',
+    icon: 'file',
+    version: '0.1.0',
+    author: 'Pashadark',
+  },
 ] as const;
 
 export const COMPANY_MODULE_BY_KEY = Object.fromEntries(

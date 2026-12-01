@@ -82,9 +82,7 @@ export async function getCompanyModuleCards(): Promise<CompanyModuleCardData[] |
       return {
         ...base,
         enabled: connected && avitoControl.enabled,
-        status: connected
-          ? statusFor(avitoControl.enabled)
-          : ('NOT_CONNECTED' as CompanyModuleStatus),
+        status: connected ? statusFor(avitoControl.enabled) : 'DISABLED',
         canToggle: connected && access.canManage,
         lastSuccessAt: avitoControl.updatedAt,
         error: null,
@@ -104,7 +102,7 @@ export async function getCompanyModuleCards(): Promise<CompanyModuleCardData[] |
         : {
             ...base,
             enabled: false,
-            status: 'NOT_CONNECTED',
+            status: 'DISABLED',
             canToggle: false,
             lastSuccessAt: null,
             error: null,
@@ -124,7 +122,7 @@ export async function getCompanyModuleCards(): Promise<CompanyModuleCardData[] |
         : {
             ...base,
             enabled: false,
-            status: 'NOT_CONNECTED',
+            status: 'DISABLED',
             canToggle: false,
             lastSuccessAt: null,
             error: null,
@@ -135,7 +133,7 @@ export async function getCompanyModuleCards(): Promise<CompanyModuleCardData[] |
       return {
         ...base,
         enabled: false,
-        status: 'NOT_CONNECTED',
+        status: 'DISABLED',
         canToggle: false,
         lastSuccessAt: null,
         error: null,
@@ -146,18 +144,18 @@ export async function getCompanyModuleCards(): Promise<CompanyModuleCardData[] |
       return {
         ...base,
         enabled: false,
-        status: 'NOT_CONNECTED',
+        status: 'DISABLED',
         canToggle: false,
         lastSuccessAt: null,
         error: null,
       };
     }
 
-    if (definition.key === 'ONE_C') {
+    if (definition.key === 'ONE_C' || definition.key === 'DIADOC') {
       return {
         ...base,
         enabled: false,
-        status: 'COMING_SOON',
+        status: 'DISABLED',
         canToggle: false,
         lastSuccessAt: null,
         error: null,
@@ -168,7 +166,7 @@ export async function getCompanyModuleCards(): Promise<CompanyModuleCardData[] |
       return {
         ...base,
         enabled: false,
-        status: 'NOT_CONNECTED',
+        status: 'DISABLED',
         canToggle: false,
         lastSuccessAt: null,
         error: null,

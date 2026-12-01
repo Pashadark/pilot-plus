@@ -49,16 +49,21 @@ describe('getCompanyModuleCards', () => {
     });
   });
 
-  it('returns eleven safe module cards for the current company', async () => {
+  it('returns twelve safe module cards for the current company', async () => {
     const cards = await getCompanyModuleCards();
 
-    expect(cards).toHaveLength(11);
+    expect(cards).toHaveLength(12);
     expect(cards?.find((card) => card.key === 'AVITO')?.status).toBe('ENABLED');
     expect(cards?.find((card) => card.key === 'ONE_C')).toMatchObject({
-      status: 'COMING_SOON',
+      status: 'DISABLED',
       enabled: false,
       canToggle: false,
       connectionHref: null,
+    });
+    expect(cards?.find((card) => card.key === 'DIADOC')).toMatchObject({
+      status: 'DISABLED',
+      enabled: false,
+      canToggle: false,
     });
     expect(cards?.find((card) => card.key === 'GLONASSSOFT')?.lastSuccessAt).toBe(
       '2026-11-17T08:00:00.000Z',
@@ -70,12 +75,12 @@ describe('getCompanyModuleCards', () => {
     });
   });
 
-  it('marks an integration without a connection as not connected', async () => {
+  it('marks an integration without a connection as switched off', async () => {
     mocks.prisma.telematicsIntegration.findUnique.mockResolvedValue(null);
 
     const cards = await getCompanyModuleCards();
     const telematics = cards?.find((card) => card.key === 'GLONASSSOFT');
 
-    expect(telematics).toMatchObject({ status: 'NOT_CONNECTED', canToggle: false });
+    expect(telematics).toMatchObject({ status: 'DISABLED', canToggle: false });
   });
 });

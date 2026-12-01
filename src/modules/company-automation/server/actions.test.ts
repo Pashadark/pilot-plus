@@ -28,7 +28,9 @@ vi.mock('@/database/prisma/client', () => ({ prisma: mocks.prisma }));
 vi.mock('@/modules/leads/avito/control', () => ({ setAvitoControl: mocks.setAvitoControl }));
 vi.mock('./access', () => ({ getCompanyAutomationAccess: mocks.getAccess }));
 
-import { setCompanyModuleAction } from './actions';
+import * as actions from './actions';
+
+const { setCompanyModuleAction } = actions;
 
 describe('setCompanyModuleAction', () => {
   beforeEach(() => {
@@ -41,6 +43,13 @@ describe('setCompanyModuleAction', () => {
     });
     mocks.transactionClient.companyModuleSetting.findUnique.mockResolvedValue(null);
     mocks.transactionClient.companyModuleSetting.upsert.mockResolvedValue({ enabled: false });
+  });
+
+  it('exports only async functions from the use-server module', () => {
+    for (const [name, value] of Object.entries(actions)) {
+      expect(typeof value, `${name} must be a function`).toBe('function');
+      expect(value.constructor.name, `${name} must be async`).toBe('AsyncFunction');
+    }
   });
 
   it('denies a non-owner before mutation', async () => {
@@ -91,6 +100,14 @@ describe('setCompanyModuleAction', () => {
 
   it('does not allow the 1C placeholder to create settings', async () => {
     await expect(setCompanyModuleAction({ key: 'ONE_C', enabled: true })).resolves.toEqual({
+      ok: false,
+      message: 'Модуль пока готовится к подключению.',
+    });
+    expect(mocks.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('does not allow the Diadoc placeholder to create settings', async () => {
+    await expect(setCompanyModuleAction({ key: 'DIADOC', enabled: true })).resolves.toEqual({
       ok: false,
       message: 'Модуль пока готовится к подключению.',
     });

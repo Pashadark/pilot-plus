@@ -110,9 +110,14 @@ const profile: ProfileViewModel = {
 
 const automationModules: CompanyModuleCardData[] = COMPANY_MODULES.map((definition) => ({
   ...definition,
-  status: definition.key === 'BACKUPS' ? 'NOT_CONNECTED' : 'ENABLED',
-  enabled: definition.key !== 'BACKUPS',
-  canToggle: definition.key !== 'BACKUPS',
+  status:
+    definition.key === 'BACKUPS' || definition.key === 'ONE_C' || definition.key === 'DIADOC'
+      ? 'DISABLED'
+      : 'ENABLED',
+  enabled:
+    definition.key !== 'BACKUPS' && definition.key !== 'ONE_C' && definition.key !== 'DIADOC',
+  canToggle:
+    definition.key !== 'BACKUPS' && definition.key !== 'ONE_C' && definition.key !== 'DIADOC',
   lastSuccessAt: null,
   error: null,
   connectionHref: null,
@@ -147,8 +152,9 @@ describe('ProfileWorkspace', () => {
     expect(screen.queryByRole('switch', { name: 'Опасное вождение' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Автоматизация' }));
     expect(screen.getByRole('switch', { name: 'Опасное вождение' })).toBeTruthy();
-    expect(screen.getAllByRole('article')).toHaveLength(11);
+    expect(screen.getAllByRole('article')).toHaveLength(12);
     expect(screen.getByRole('heading', { name: '1С' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Контур.Диадок' })).toBeTruthy();
   });
 
   it('shows company, account status and role in the profile overview', () => {

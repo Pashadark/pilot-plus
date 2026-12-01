@@ -15,13 +15,13 @@ import { CompanyModuleGrid } from './CompanyModuleGrid';
 const moduleFixtures: CompanyModuleCardData[] = COMPANY_MODULES.map((definition) => ({
   ...definition,
   status:
-    definition.key === 'ONE_C'
-      ? 'COMING_SOON'
-      : definition.key === 'BACKUPS'
-        ? 'NOT_CONNECTED'
-        : 'ENABLED',
-  enabled: definition.key !== 'BACKUPS' && definition.key !== 'ONE_C',
-  canToggle: definition.key !== 'BACKUPS' && definition.key !== 'ONE_C',
+    definition.key === 'ONE_C' || definition.key === 'DIADOC' || definition.key === 'BACKUPS'
+      ? 'DISABLED'
+      : 'ENABLED',
+  enabled:
+    definition.key !== 'BACKUPS' && definition.key !== 'ONE_C' && definition.key !== 'DIADOC',
+  canToggle:
+    definition.key !== 'BACKUPS' && definition.key !== 'ONE_C' && definition.key !== 'DIADOC',
   lastSuccessAt: null,
   error: null,
   connectionHref: null,
@@ -33,13 +33,13 @@ describe('CompanyModuleGrid', () => {
     vi.clearAllMocks();
   });
 
-  it('renders eleven module cards with title, description and status', () => {
+  it('renders twelve module cards with title, description and status', () => {
     render(<CompanyModuleGrid initialItems={moduleFixtures} />);
 
-    expect(screen.getAllByRole('article')).toHaveLength(11);
+    expect(screen.getAllByRole('article')).toHaveLength(12);
     expect(screen.getByRole('heading', { name: 'Опасное вождение' })).toBeTruthy();
     expect(screen.getAllByText('Включено')).toHaveLength(9);
-    expect(screen.getByText('Не подключено')).toBeTruthy();
+    expect(screen.getAllByText('Выключено')).toHaveLength(3);
   });
 
   it('uses a responsive three-column grid and accessible module graphics', () => {
@@ -48,11 +48,12 @@ describe('CompanyModuleGrid', () => {
     const grid = screen.getByTestId('company-module-grid');
     expect(grid.className).toContain('md:grid-cols-2');
     expect(grid.className).toContain('xl:grid-cols-3');
-    expect(screen.getAllByTestId('company-module-icon')).toHaveLength(11);
+    expect(screen.getAllByTestId('company-module-icon')).toHaveLength(12);
     expect(screen.getByRole('img', { name: 'Авито' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Рабочий бот' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'ГЛОНАСССофт' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Геозоны' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Контур.Диадок' })).toBeTruthy();
   });
 
   it('places the status beside the title and shows version metadata', () => {
@@ -65,10 +66,10 @@ describe('CompanyModuleGrid', () => {
     expect(enabledStatus.className).toContain('px-1.5!');
     expect(enabledStatus.className).toContain('py-0!');
     expect(enabledStatus.className).toContain('text-[10px]');
-    expect(enabledStatus.querySelector('[aria-hidden]')?.className).toContain('size-1');
+    expect(enabledStatus.querySelector('[aria-hidden]')).toBeNull();
     expect(screen.getAllByText('Версия 1.0.0')).toHaveLength(10);
-    expect(screen.getAllByText('Pashadark')).toHaveLength(11);
-    expect(screen.getAllByText('Актуальная версия')).toHaveLength(10);
+    expect(screen.getAllByText('Pashadark')).toHaveLength(12);
+    expect(screen.getAllByText('Актуальная версия')).toHaveLength(11);
   });
 
   it('shows a safe test update action only for Avito', () => {
@@ -93,29 +94,37 @@ describe('CompanyModuleGrid', () => {
     expect(screen.getByText(/Сравнивает GPS-точки с разрешённой территорией аренды/)).toBeTruthy();
   });
 
-  it('explains the planned 1C synchronization without offering a connection', () => {
+  it('explains planned 1C and Diadoc synchronization with disabled switches', () => {
     render(<CompanyModuleGrid initialItems={moduleFixtures} />);
 
     expect(screen.getByRole('heading', { name: '1С' })).toBeTruthy();
     expect(
       screen.getByRole('img', { name: '1С' }).querySelector('img')?.getAttribute('src'),
     ).toContain('1c-logo.png');
-    expect(screen.getAllByText('Скоро')).toHaveLength(2);
     expect(
       screen.getByText(/Синхронизирует с 1С клиентов, договоры аренды, платежи и штрафы/),
     ).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Модуль 1С скоро' }).hasAttribute('disabled')).toBe(
+    expect(screen.getByRole('switch', { name: '1С' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Контур.Диадок' })).toBeTruthy();
+    expect(
+      screen.getByRole('img', { name: 'Контур.Диадок' }).querySelector('img')?.getAttribute('src'),
+    ).toContain('diadoc-symbol-24.svg');
+    expect(screen.getByText(/обмен юридически значимыми электронными документами/i)).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Контур.Диадок' }).hasAttribute('disabled')).toBe(
       true,
     );
-    expect(screen.queryByRole('button', { name: 'Подключить 1с' })).toBeNull();
+    expect(screen.queryByText('Скоро')).toBeNull();
+    expect(screen.queryByText('Подключить')).toBeNull();
   });
 
-  it('renders a switch only for controllable modules', () => {
+  it('renders a switch for every module and disables unavailable modules', () => {
     render(<CompanyModuleGrid initialItems={moduleFixtures} />);
 
     expect(screen.getByRole('switch', { name: 'Опасное вождение' })).toBeTruthy();
-    expect(screen.queryByRole('switch', { name: 'Резервные копии' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Подключить резервные копии' })).toBeTruthy();
+    expect(screen.getAllByRole('switch')).toHaveLength(12);
+    expect(screen.getByRole('switch', { name: 'Резервные копии' }).hasAttribute('disabled')).toBe(
+      true,
+    );
   });
 
   it('keeps the old state until the server confirms success', () => {

@@ -128,6 +128,26 @@ export function CompanyModuleIconView({
     );
   }
 
+  if (moduleKey === 'DIADOC') {
+    return (
+      <span
+        role="img"
+        aria-label={title}
+        data-testid="company-module-icon"
+        className="grid size-12 shrink-0 place-items-center rounded-[14px] bg-white shadow-[inset_0_0_0_1px_rgba(17,24,39,0.08)]"
+      >
+        <Image
+          src="/integrations/diadoc-symbol-24.svg"
+          alt=""
+          width={32}
+          height={32}
+          className="size-8"
+          aria-hidden="true"
+        />
+      </span>
+    );
+  }
+
   const fallback = internalIcons[moduleKey] ?? {
     icon: FiActivity,
     surface: 'bg-[var(--color-primary-soft)]',

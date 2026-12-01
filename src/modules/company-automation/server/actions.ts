@@ -15,8 +15,6 @@ const inputSchema = z.object({
   enabled: z.boolean(),
 });
 
-const integrationKeys = new Set<CompanyModuleKey>(['GLONASSSOFT', 'FINES']);
-
 export async function setCompanyModuleAction(input: { key: CompanyModuleKey; enabled: boolean }) {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) {
@@ -29,7 +27,7 @@ export async function setCompanyModuleAction(input: { key: CompanyModuleKey; ena
   }
 
   const { key, enabled } = parsed.data;
-  if (key === 'ONE_C') {
+  if (key === 'ONE_C' || key === 'DIADOC') {
     return { ok: false as const, message: 'Модуль пока готовится к подключению.' };
   }
   if (key === 'BACKUPS') {
@@ -114,5 +112,3 @@ export async function setCompanyModuleAction(input: { key: CompanyModuleKey; ena
     return { ok: false as const, message: 'Не удалось сохранить настройку. Повторите попытку.' };
   }
 }
-
-export const COMPANY_INTEGRATION_MODULE_KEYS = integrationKeys;
