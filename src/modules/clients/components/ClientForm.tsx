@@ -47,6 +47,7 @@ export function ClientForm({
   const [passportFile, setPassportFile] = useState<File | null>(null);
   const [passportRegistrationFile, setPassportRegistrationFile] = useState<File | null>(null);
   const [licenseFile, setLicenseFile] = useState<File | null>(null);
+  const [licenseBackFile, setLicenseBackFile] = useState<File | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [autofillOpen, setAutofillOpen] = useState(false);
   const clientKey = client?.id ?? 'new';
@@ -78,6 +79,11 @@ export function ClientForm({
             uploadDocument(passportFile, 'PASSPORT', 'Паспорт — основной разворот'),
             uploadDocument(passportRegistrationFile, 'PASSPORT', 'Регистрация по паспорту'),
             uploadDocument(licenseFile, 'DRIVER_LICENSE', 'Водительское удостоверение'),
+            uploadDocument(
+              licenseBackFile,
+              'DRIVER_LICENSE',
+              'Водительское удостоверение — обратная сторона',
+            ),
             photoFile
               ? (() => {
                   const upload = new FormData();
@@ -102,7 +108,16 @@ export function ClientForm({
       }
       return next;
     },
-    [client, licenseFile, passportFile, passportRegistrationFile, photoFile, router, showToast],
+    [
+      client,
+      licenseBackFile,
+      licenseFile,
+      passportFile,
+      passportRegistrationFile,
+      photoFile,
+      router,
+      showToast,
+    ],
   );
   const [state, formAction, pending] = useActionState(submit, initialState);
   const errors = state.status === 'error' ? state.fieldErrors : undefined;
@@ -125,7 +140,8 @@ export function ClientForm({
     applyOcrFields(fields);
     setPassportFile(files.passportMain);
     setPassportRegistrationFile(files.passportRegistration);
-    setLicenseFile(files.driverLicense);
+    setLicenseFile(files.driverLicenseFront);
+    setLicenseBackFile(files.driverLicenseBack);
     setStep(1);
     const count = Object.values(fields).filter(Boolean).length;
     showToast({

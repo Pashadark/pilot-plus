@@ -23,19 +23,21 @@ describe('document camera guide', () => {
     }
   });
 
-  it('uses a centered horizontal card frame for a driver licence', () => {
-    const guide = getDocumentCameraGuide('DRIVER_LICENSE');
-    const source = getDocumentCameraSourceRect({
-      kind: 'DRIVER_LICENSE',
-      videoWidth: 1920,
-      videoHeight: 1080,
-      viewportWidth: 800,
-      viewportHeight: 600,
-    });
+  it('uses a centered horizontal card frame for both sides of a driver licence', () => {
+    for (const kind of ['DRIVER_LICENSE', 'DRIVER_LICENSE_BACK'] as const) {
+      const guide = getDocumentCameraGuide(kind);
+      const source = getDocumentCameraSourceRect({
+        kind,
+        videoWidth: 1920,
+        videoHeight: 1080,
+        viewportWidth: 800,
+        viewportHeight: 600,
+      });
 
-    expect(guide.orientation).toBe('landscape');
-    expect(guide.aspectRatio).toBeCloseTo(1.586, 3);
-    expect(source.width).toBeGreaterThan(source.height);
-    expect(source.width / source.height).toBeCloseTo(1.586, 3);
+      expect(guide.orientation).toBe('landscape');
+      expect(guide.aspectRatio).toBeCloseTo(1.586, 3);
+      expect(source.width).toBeGreaterThan(source.height);
+      expect(source.width / source.height).toBeCloseTo(1.586, 3);
+    }
   });
 });

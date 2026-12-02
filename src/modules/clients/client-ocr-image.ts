@@ -96,7 +96,7 @@ export async function createClientOcrImageCandidates(
       bytes:
         kind === 'PASSPORT_MAIN'
           ? await preprocessRussianPassportForOcr(bytes, rotation)
-          : kind === 'DRIVER_LICENSE'
+          : kind === 'DRIVER_LICENSE' || kind === 'DRIVER_LICENSE_BACK'
             ? await preprocessDriverLicenseForOcr(bytes, rotation)
             : await preprocessRegistrationForOcr(bytes, rotation),
     })),
@@ -124,7 +124,7 @@ export async function createClientOcrNumberCandidates(
   kind: ClientOcrDocumentKind,
 ) {
   if (kind === 'PASSPORT_MAIN') return passportNumberCandidates(bytes);
-  if (kind === 'PASSPORT_REGISTRATION') return [];
+  if (kind === 'PASSPORT_REGISTRATION' || kind === 'DRIVER_LICENSE_BACK') return [];
 
   const metadata = await sharp(bytes).metadata();
   const width = metadata.width ?? 0;

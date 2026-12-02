@@ -16,7 +16,11 @@ import {
 } from '@/modules/clients/components/ClientDocumentAutofillDialog';
 import { Button } from '@/shared/ui';
 
-type SlotKey = 'passportMain' | 'passportRegistration' | 'driverLicense';
+type SlotKey =
+  | 'passportMain'
+  | 'passportRegistration'
+  | 'driverLicenseFront'
+  | 'driverLicenseBack';
 
 const slots: readonly {
   key: SlotKey;
@@ -37,12 +41,27 @@ const slots: readonly {
     required: false,
   },
   {
-    key: 'driverLicense',
+    key: 'driverLicenseFront',
     category: 'DRIVER_LICENSE',
-    title: 'Водительское удостоверение',
+    title: 'Права — лицевая сторона',
     required: true,
   },
+  {
+    key: 'driverLicenseBack',
+    category: 'DRIVER_LICENSE',
+    title: 'Права — обратная сторона',
+    required: false,
+  },
 ];
+
+function itemMatchesSlot(item: ClientDocumentListItem, slot: (typeof slots)[number]) {
+  if (item.category !== slot.category) return false;
+  const title = item.title.toLocaleLowerCase('ru-RU');
+  if (slot.key === 'passportMain') return !title.includes('регистрац');
+  if (slot.key === 'passportRegistration') return title.includes('регистрац');
+  if (slot.key === 'driverLicenseBack') return title.includes('обрат');
+  return !title.includes('обрат');
+}
 
 const statusLabel: Record<ClientDocumentListItem['status'], string> = {
   UPLOADING: 'Загружается',
@@ -235,12 +254,7 @@ function DocumentsSectionContent({
 
       <div className="grid gap-3">
         {slots.map((slot) => {
-          const existing = items.find(
-            (item) =>
-              item.category === slot.category &&
-              (slot.key !== 'passportRegistration' ||
-                item.title.toLocaleLowerCase('ru-RU').includes('регистрац')),
-          );
+          const existing = items.find((item) => itemMatchesSlot(item, slot));
           const busy = uploading === slot.key;
           return (
             <article

@@ -17,7 +17,14 @@ type FocusCapabilities = MediaTrackCapabilities & { focusMode?: string[] };
 type FocusConstraint = MediaTrackConstraintSet & { focusMode: string };
 
 const LIVE_OCR_MIN_INTERVAL_MS = 900;
-const LIVE_OCR_MAX_ATTEMPTS = 20;
+const EMPTY_OCR_FRAMES_BEFORE_RESET = 1;
+
+export type DocumentScanWorkflowStep = {
+  key: string;
+  label: string;
+  complete: boolean;
+  active: boolean;
+};
 
 type OcrHighlight = {
   key: keyof ClientOcrFields;
@@ -47,6 +54,9 @@ const ocrHighlights: Record<ClientOcrDocumentKind, readonly OcrHighlight[]> = {
     { key: 'driverLicenseIssuedAt', top: '46%', left: '48%', width: '20%' },
     { key: 'driverLicenseExpiresAt', top: '46%', left: '71%', width: '20%' },
   ],
+  DRIVER_LICENSE_BACK: [
+    { key: 'driverLicenseCategories', top: '35%', left: '12%', width: '76%', height: '30%' },
+  ],
 };
 
 const liveOcrFields: Record<
@@ -70,6 +80,7 @@ const liveOcrFields: Record<
     { key: 'driverLicenseIssuedAt', label: 'Дата выдачи прав' },
     { key: 'driverLicenseExpiresAt', label: 'Срок действия прав' },
   ],
+  DRIVER_LICENSE_BACK: [{ key: 'driverLicenseCategories', label: 'Категории прав' }],
 };
 
 function canvasBlob(canvas: HTMLCanvasElement) {
@@ -87,6 +98,7 @@ export function DocumentCameraCapture({
   documentLabel,
   onCapture,
   onScanComplete,
+  workflowSteps = [],
 }: {
   open: boolean;
   documentKind: ClientOcrDocumentKind;
@@ -94,6 +106,7 @@ export function DocumentCameraCapture({
   documentLabel: string;
   onCapture(file: File): void;
   onScanComplete?(elapsedMs: number): void;
+  workflowSteps?: readonly DocumentScanWorkflowStep[];
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -113,7 +126,7 @@ export function DocumentCameraCapture({
     let active = true;
     let qualityTimer: number | undefined;
     let liveOcrInFlight = false;
-    let liveOcrAttempts = 0;
+    let consecutiveEmptyFrames = 0;
     let lastLiveOcrAt = 0;
     let ocrComplete = false;
     let recognizedFields: ClientOcrFields = {};
@@ -192,14 +205,12 @@ export function DocumentCameraCapture({
           if (
             !active ||
             liveOcrInFlight ||
-            liveOcrAttempts >= LIVE_OCR_MAX_ATTEMPTS ||
             !video?.videoWidth ||
             !video.videoHeight
           ) {
             return;
           }
           liveOcrInFlight = true;
-          liveOcrAttempts += 1;
           lastLiveOcrAt = Date.now();
           setLiveOcrBusy(true);
           try {
@@ -232,6 +243,18 @@ export function DocumentCameraCapture({
             });
             const result = (await response.json()) as { fields?: ClientOcrFields };
             if (!active || !response.ok || !result.fields) return;
+            const hasDetectedFields = Object.values(result.fields).some((value) => value?.trim());
+            if (!hasDetectedFields) {
+              consecutiveEmptyFrames += 1;
+              ocrComplete = false;
+              if (consecutiveEmptyFrames >= EMPTY_OCR_FRAMES_BEFORE_RESET) {
+                recognizedFields = {};
+                setLiveFields({});
+              }
+              setFrameStatus(lastQualityStatus === 'ready' ? 'reading' : lastQualityStatus);
+              return;
+            }
+            consecutiveEmptyFrames = 0;
             const next = { ...recognizedFields };
             const writable = next as Record<string, string | undefined>;
             for (const [key, value] of Object.entries(result.fields ?? {})) {
@@ -245,11 +268,7 @@ export function DocumentCameraCapture({
             }
             setLiveFields(next);
             setFrameStatus(
-              lastQualityStatus === 'ready'
-                ? ocrComplete
-                  ? 'ready'
-                  : 'reading'
-                : lastQualityStatus,
+              ocrComplete ? 'ready' : lastQualityStatus === 'ready' ? 'reading' : lastQualityStatus,
             );
           } catch {
             // Live recognition is best-effort; the captured photo still uses full OCR.
@@ -282,7 +301,7 @@ export function DocumentCameraCapture({
             setElapsedMs(elapsedMsRef.current);
           }
           setFrameStatus(
-            quality.status === 'ready' ? (ocrComplete ? 'ready' : 'reading') : quality.status,
+            ocrComplete ? 'ready' : quality.status === 'ready' ? 'reading' : quality.status,
           );
           if (
             quality.status !== 'waiting' &&
@@ -459,6 +478,26 @@ export function DocumentCameraCapture({
           data-testid="document-camera-fields"
           className="flex min-w-0 flex-col rounded-[var(--radius-panel)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-floating)] lg:max-h-[calc(100dvh-2rem)]"
         >
+          {workflowSteps.length ? (
+            <ol className="mb-4 grid grid-cols-2 gap-2" aria-label="Этапы сканирования">
+              {workflowSteps.map((step) => (
+                <li
+                  key={step.key}
+                  data-testid={`scan-step-${step.key}`}
+                  className={`flex min-w-0 items-center gap-2 rounded-[var(--radius-sm)] border px-2.5 py-2 text-xs font-semibold ${
+                    step.complete
+                      ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-600'
+                      : step.active
+                        ? 'border-[var(--color-primary)] bg-[var(--color-primary-soft)] text-[var(--color-primary)]'
+                        : 'border-[var(--color-border)] text-[var(--color-text-secondary)]'
+                  }`}
+                >
+                  <span aria-hidden>{step.complete ? '✓' : step.active ? '●' : '○'}</span>
+                  <span className="truncate">{step.label}</span>
+                </li>
+              ))}
+            </ol>
+          ) : null}
           <div className="mb-4 flex items-start justify-between gap-3">
             <h2 className="text-base font-semibold text-[var(--color-text-primary)]">
               Данные из камеры

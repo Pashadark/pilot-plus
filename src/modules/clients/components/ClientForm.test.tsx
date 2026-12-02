@@ -39,7 +39,10 @@ vi.mock('./ClientDocumentAutofillDialog', () => ({
               passportRegistration: new File(['registration'], 'registration.jpg', {
                 type: 'image/jpeg',
               }),
-              driverLicense: new File(['licence'], 'licence.jpg', { type: 'image/jpeg' }),
+              driverLicenseFront: new File(['licence'], 'licence.jpg', { type: 'image/jpeg' }),
+              driverLicenseBack: new File(['licence-back'], 'licence-back.jpg', {
+                type: 'image/jpeg',
+              }),
             },
           )
         }
@@ -203,7 +206,7 @@ describe('ClientForm', () => {
     );
   });
 
-  it('автозаполняет существующие поля и сохраняет три исходных документа', async () => {
+  it('автозаполняет существующие поля и сохраняет четыре исходных документа', async () => {
     vi.mocked(createClientAction).mockResolvedValue({
       status: 'success',
       message: 'Клиент создан.',
@@ -227,7 +230,7 @@ describe('ClientForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
     fireEvent.click(screen.getByRole('button', { name: 'Создать клиента' }));
 
-    await waitFor(() => expect(uploadClientDocumentAction).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(uploadClientDocumentAction).toHaveBeenCalledTimes(4));
     const uploads = vi.mocked(uploadClientDocumentAction).mock.calls.map((call) => {
       const formData = call[1] as FormData;
       return { category: formData.get('category'), title: formData.get('title') };
@@ -236,6 +239,10 @@ describe('ClientForm', () => {
       { category: 'PASSPORT', title: 'Паспорт — основной разворот' },
       { category: 'PASSPORT', title: 'Регистрация по паспорту' },
       { category: 'DRIVER_LICENSE', title: 'Водительское удостоверение' },
+      {
+        category: 'DRIVER_LICENSE',
+        title: 'Водительское удостоверение — обратная сторона',
+      },
     ]);
   });
 });

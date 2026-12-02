@@ -13,7 +13,8 @@ import { DocumentCameraCapture } from './DocumentCameraCapture';
 export type ClientAutofillFiles = {
   passportMain: File;
   passportRegistration: File;
-  driverLicense: File;
+  driverLicenseFront: File;
+  driverLicenseBack: File;
 };
 
 type FileKey = keyof ClientAutofillFiles;
@@ -29,7 +30,12 @@ const documents: readonly {
     kind: 'PASSPORT_REGISTRATION',
     label: 'Страница с регистрацией',
   },
-  { key: 'driverLicense', kind: 'DRIVER_LICENSE', label: 'Водительское удостоверение' },
+  { key: 'driverLicenseFront', kind: 'DRIVER_LICENSE', label: 'Права — лицевая сторона' },
+  {
+    key: 'driverLicenseBack',
+    kind: 'DRIVER_LICENSE_BACK',
+    label: 'Права — обратная сторона',
+  },
 ];
 
 type SelectedFiles = Partial<ClientAutofillFiles>;
@@ -75,8 +81,8 @@ export function ClientDocumentAutofillDialog({
     };
   }, [open]);
 
-  const recognize = async () => {
-    if (!ready) return;
+  const recognize = async (selectedFiles: SelectedFiles = files) => {
+    if (!documents.every(({ key }) => selectedFiles[key])) return;
     setBusy(true);
     setErrors({});
     const nextErrors: Partial<Record<FileKey, string>> = {};
@@ -84,7 +90,7 @@ export function ClientDocumentAutofillDialog({
       documents.map(async ({ key, kind, label }) => {
         const payload = new FormData();
         payload.set('documentKind', kind);
-        payload.set('file', files[key] as File);
+        payload.set('file', selectedFiles[key] as File);
         const response = await fetch('/clients/document-ocr', { method: 'POST', body: payload });
         const result = (await response.json()) as { fields?: ClientOcrFields; error?: string };
         if (!response.ok || !result.fields) {
@@ -141,6 +147,7 @@ export function ClientDocumentAutofillDialog({
     driverLicense: 'Водительское удостоверение',
     driverLicenseIssuedAt: 'Дата выдачи прав',
     driverLicenseExpiresAt: 'Срок действия прав',
+    driverLicenseCategories: 'Категории прав',
   };
 
   return (
@@ -148,7 +155,7 @@ export function ClientDocumentAutofillDialog({
       open={open}
       onOpenChange={busy ? () => undefined : onOpenChange}
       title="Автозаполнение по документам"
-      description="Загрузите три фотографии. Мы заполним только уверенно распознанные поля — перед сохранением их можно исправить."
+      description="Покажите камере четыре стороны документов. После успешного чтения следующий этап откроется автоматически."
       className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto"
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -254,9 +261,32 @@ export function ClientDocumentAutofillDialog({
         }
         onCapture={(file) => {
           if (!cameraKey) return;
-          setFiles((current) => ({ ...current, [cameraKey]: file }));
+          const capturedKey = cameraKey;
+          const nextFiles = { ...files, [capturedKey]: file };
+          setFiles(nextFiles);
           setErrors((current) => ({ ...current, [cameraKey]: undefined }));
+          const currentIndex = documents.findIndex((document) => document.key === capturedKey);
+          const nextDocument = documents[currentIndex + 1];
+          if (nextDocument) {
+            setScanStep(currentIndex + 1);
+            window.setTimeout(() => setCameraKey(nextDocument.key), 0);
+          } else {
+            void recognize(nextFiles);
+          }
         }}
+        workflowSteps={documents.map((document, index) => ({
+          key: document.key,
+          label:
+            document.key === 'passportMain'
+              ? 'Паспорт'
+              : document.key === 'passportRegistration'
+                ? 'Прописка'
+                : document.key === 'driverLicenseFront'
+                  ? 'Права'
+                  : 'Обратная сторона',
+          complete: Boolean(files[document.key]),
+          active: index === scanStep,
+        }))}
       />
     </Modal>
   );

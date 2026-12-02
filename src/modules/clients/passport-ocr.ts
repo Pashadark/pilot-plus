@@ -34,6 +34,24 @@ function valueAfter(lines: string[], label: RegExp) {
   return inline || lines[index + 1];
 }
 
+function multilineValueAfter(lines: string[], label: RegExp) {
+  const index = lines.findIndex((line) => label.test(line));
+  if (index < 0) return undefined;
+  const inline = lines[index]
+    ?.replace(label, '')
+    .replace(/^[:\s-]+/u, '')
+    .trim();
+  const stop = /^(?:ДАТА(?:\s+ВЫДАЧИ)?|КОД(?:\s+ПОДРАЗДЕЛЕНИЯ)?|ФАМИЛИЯ|ИМЯ|ОТЧЕСТВО|МУЖ\.?|ЖЕН\.?|МЕСТО\s+РОЖДЕНИЯ|\d{2}[.\-/]\d{2}[.\-/]\d{4}|\d{3}[-\s]\d{3})(?=\s|$)/u;
+  const following: string[] = [];
+  for (const line of lines.slice(index + 1)) {
+    if (stop.test(line)) break;
+    following.push(line);
+    if (following.length === 3) break;
+  }
+  const parts = [inline, ...following].filter(Boolean);
+  return parts.join(' ').replace(/\s+/gu, ' ').trim() || undefined;
+}
+
 export function parseRussianPassportOcr(text: string): PassportOcrFields {
   const upper = text.toUpperCase();
   const normalized = upper.replace(/[ОO]/gu, '0');
@@ -70,7 +88,7 @@ export function parseRussianPassportOcr(text: string): PassportOcrFields {
   const surname = valueAfter(lines, /^(?:ФАМИЛИЯ|SURNAME)(?=\s|$)/u);
   const firstName = valueAfter(lines, /^(?:ИМЯ|GIVEN NAMES?)(?=\s|$)/u);
   const middleName = valueAfter(lines, /^(?:ОТЧЕСТВО|PATRONYMIC)(?=\s|$)/u);
-  const issuedBy = valueAfter(lines, /^(?:КЕМ ВЫДАН|ВЫДАН)(?=\s|$)/u);
+  const issuedBy = multilineValueAfter(lines, /^(?:КЕМ ВЫДАН|ВЫДАН)(?=\s|$)/u);
 
   return {
     ...(surname ? { lastName: surname } : {}),

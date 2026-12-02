@@ -96,7 +96,11 @@ export async function POST(request: Request) {
     );
     const bestImage = candidates.find((candidate) => candidate.rotation === best.rotation);
     const supplementalTexts: string[] = [];
-    if (bestImage && documentKind !== 'PASSPORT_REGISTRATION') {
+    if (
+      bestImage &&
+      documentKind !== 'PASSPORT_REGISTRATION' &&
+      documentKind !== 'DRIVER_LICENSE_BACK'
+    ) {
       for (const numberImage of await createClientOcrNumberCandidates(
         bestImage.bytes,
         documentKind,

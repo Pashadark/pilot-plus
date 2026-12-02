@@ -149,6 +149,19 @@ describe('parseClientDocumentOcr', () => {
     });
   });
 
+  it('подтверждает обратную сторону прав по категориям', () => {
+    expect(
+      parseClientDocumentOcr(
+        'DRIVER_LICENSE_BACK',
+        `
+          9. B B1 M
+          12. ML
+          RUS
+        `,
+      ),
+    ).toEqual({ driverLicenseCategories: 'B, B1, M' });
+  });
+
   it('извлекает номер и даты прав из реального OCR без цифровых меток полей', () => {
     expect(
       parseClientDocumentOcr(
@@ -172,5 +185,6 @@ describe('parseClientDocumentOcr', () => {
   it('не придумывает значения из неразборчивого текста', () => {
     expect(parseClientDocumentOcr('PASSPORT_REGISTRATION', 'неразборчиво')).toEqual({});
     expect(parseClientDocumentOcr('DRIVER_LICENSE', 'неразборчиво')).toEqual({});
+    expect(parseClientDocumentOcr('DRIVER_LICENSE_BACK', 'неразборчиво')).toEqual({});
   });
 });

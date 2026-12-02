@@ -322,4 +322,159 @@ describe('DocumentCameraCapture', () => {
     await new Promise((resolve) => setTimeout(resolve, 900));
     expect(onCapture).toHaveBeenCalledOnce();
   });
+
+  it('считает OCR надёжнее локальной оценки резкости и делает рамку зелёной', async () => {
+    const data = new Uint8ClampedArray(240 * 180 * 4).fill(130);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: () => ({ data, width: 240, height: 180 }),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+      callback(new Blob([new Uint8Array([1])], { type: 'image/jpeg' }));
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            fields: {
+              lastName: 'ИВАНОВ',
+              firstName: 'ИВАН',
+              middleName: 'ИВАНОВИЧ',
+              birthDate: '1990-07-15',
+              passportSeries: '4512',
+              passportNumber: '346678',
+              passportIssuedAt: '2012-08-20',
+              passportDivisionCode: '770-001',
+              passportIssuedBy: 'ГУ МВД РОССИИ ПО Г. МОСКВЕ',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    const track = { stop: vi.fn(), getCapabilities: () => ({}), applyConstraints: vi.fn() };
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [track],
+          getVideoTracks: () => [track],
+        }),
+      },
+    });
+
+    const view = render(
+      <DocumentCameraCapture
+        open
+        documentKind="PASSPORT_MAIN"
+        onOpenChange={vi.fn()}
+        documentLabel="Паспорт"
+        onCapture={vi.fn()}
+      />,
+    );
+    const video = view.container.querySelector('video');
+    Object.defineProperty(video, 'videoWidth', { configurable: true, value: 1280 });
+    Object.defineProperty(video, 'videoHeight', { configurable: true, value: 720 });
+
+    await waitFor(
+      () => expect(screen.getByTestId('document-camera-guide').className).toContain('border-emerald'),
+      { timeout: 4_000 },
+    );
+    expect(screen.getByText('Документ виден хорошо')).toBeTruthy();
+  });
+
+  it('очищает старые поля и подсветку, когда документ убрали из кадра', async () => {
+    const data = new Uint8ClampedArray(240 * 180 * 4).fill(130);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: () => ({ data, width: 240, height: 180 }),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+      callback(new Blob([new Uint8Array([1])], { type: 'image/jpeg' }));
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ fields: { lastName: 'ИВАНОВ' } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      )
+      .mockResolvedValue(
+        new Response(JSON.stringify({ fields: {} }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    const track = { stop: vi.fn(), getCapabilities: () => ({}), applyConstraints: vi.fn() };
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [track],
+          getVideoTracks: () => [track],
+        }),
+      },
+    });
+
+    const view = render(
+      <DocumentCameraCapture
+        open
+        documentKind="PASSPORT_MAIN"
+        onOpenChange={vi.fn()}
+        documentLabel="Паспорт"
+        onCapture={vi.fn()}
+      />,
+    );
+    const video = view.container.querySelector('video');
+    Object.defineProperty(video, 'videoWidth', { configurable: true, value: 1280 });
+    Object.defineProperty(video, 'videoHeight', { configurable: true, value: 720 });
+
+    await screen.findByText('ИВАНОВ', {}, { timeout: 4_000 });
+    await waitFor(() => expect(screen.queryByText('ИВАНОВ')).toBeNull(), { timeout: 5_000 });
+    expect(
+      screen
+        .getByTestId('document-camera-guide')
+        .querySelector('[data-ocr-highlight="lastName"]'),
+    ).toBeNull();
+  });
+
+  it('показывает четыре этапа сканирования справа от камеры', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const track = { stop: vi.fn(), getCapabilities: () => ({}), applyConstraints: vi.fn() };
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [track],
+          getVideoTracks: () => [track],
+        }),
+      },
+    });
+
+    render(
+      <DocumentCameraCapture
+        open
+        documentKind="PASSPORT_REGISTRATION"
+        onOpenChange={vi.fn()}
+        documentLabel="Прописка"
+        onCapture={vi.fn()}
+        workflowSteps={[
+          { key: 'passport', label: 'Паспорт', complete: true, active: false },
+          { key: 'registration', label: 'Прописка', complete: false, active: true },
+          { key: 'license-front', label: 'Права', complete: false, active: false },
+          { key: 'license-back', label: 'Обратная сторона', complete: false, active: false },
+        ]}
+      />,
+    );
+
+    const fields = screen.getByTestId('document-camera-fields');
+    expect(within(fields).getByText('Паспорт')).toBeTruthy();
+    expect(within(fields).getByText('Прописка')).toBeTruthy();
+    expect(within(fields).getByText('Права')).toBeTruthy();
+    expect(within(fields).getByText('Обратная сторона')).toBeTruthy();
+    expect(within(fields).getByTestId('scan-step-passport').textContent).toContain('✓');
+  });
 });

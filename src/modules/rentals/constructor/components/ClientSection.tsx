@@ -1,9 +1,9 @@
 'use client';
 
-import { useMemo, useRef, useState, useTransition } from 'react';
+import { useMemo, useState, useTransition } from 'react';
 import { FiArrowLeft, FiCamera, FiCheck, FiPlus, FiSearch, FiUser } from 'react-icons/fi';
 
-import { DocumentCameraCapture } from '@/modules/clients/components/DocumentCameraCapture';
+import { ClientDocumentAutofillDialog } from '@/modules/clients/components/ClientDocumentAutofillDialog';
 import type { ClientOcrFields } from '@/modules/clients/document-ocr';
 import { Button, Input, Select } from '@/shared/ui';
 
@@ -30,7 +30,18 @@ const emptyClientFields = [
   'driverLicenseExpiresAt',
 ] as const;
 
-const emptyNewClient: ClientOcrFields & { phone: string } = {
+type NewClientDraft = ClientOcrFields & {
+  phone: string;
+  additionalPhone: string;
+  email: string;
+  registrationAddress: string;
+  actualAddress: string;
+  driverLicense: string;
+  driverLicenseIssuedAt: string;
+  driverLicenseExpiresAt: string;
+};
+
+const emptyNewClient: NewClientDraft = {
   lastName: '',
   firstName: '',
   middleName: '',
@@ -41,6 +52,13 @@ const emptyNewClient: ClientOcrFields & { phone: string } = {
   passportIssuedAt: '',
   passportDivisionCode: '',
   phone: '',
+  additionalPhone: '',
+  email: '',
+  registrationAddress: '',
+  actualAddress: '',
+  driverLicense: '',
+  driverLicenseIssuedAt: '',
+  driverLicenseExpiresAt: '',
 };
 
 export function ClientSection({
@@ -66,9 +84,7 @@ export function ClientSection({
   const [newClient, setNewClient] = useState(emptyNewClient);
   const phone = newClient.phone;
   const [passportScannerOpen, setPassportScannerOpen] = useState(false);
-  const [passportScanBusy, setPassportScanBusy] = useState(false);
   const [passportScanMessage, setPassportScanMessage] = useState('');
-  const scanElapsedRef = useRef(0);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [pending, startTransition] = useTransition();
@@ -107,34 +123,6 @@ export function ClientSection({
   const updateNewClient = (patch: Partial<typeof emptyNewClient>) =>
     setNewClient((current) => ({ ...current, ...patch }));
 
-  async function recognizePassport(file: File) {
-    setPassportScanBusy(true);
-    setPassportScanMessage('Распознаём паспорт…');
-    try {
-      const payload = new FormData();
-      payload.set('documentKind', 'PASSPORT_MAIN');
-      payload.set('file', file);
-      const response = await fetch('/clients/document-ocr', { method: 'POST', body: payload });
-      const result = (await response.json()) as { fields?: ClientOcrFields; error?: string };
-      if (!response.ok || !result.fields) {
-        throw new Error(result.error || 'Не удалось распознать паспорт.');
-      }
-      updateNewClient(result.fields);
-      setPassportScanMessage(
-        `Паспорт распознан за ${(scanElapsedRef.current / 1000).toLocaleString('ru-RU', {
-          minimumFractionDigits: 1,
-          maximumFractionDigits: 1,
-        })} с. Проверьте данные.`,
-      );
-    } catch (reason) {
-      setPassportScanMessage(
-        reason instanceof Error ? reason.message : 'Не удалось распознать паспорт.',
-      );
-    } finally {
-      setPassportScanBusy(false);
-    }
-  }
-
   if (creating) {
     return (
       <section className="grid gap-4" aria-labelledby="constructor-new-client-title">
@@ -166,20 +154,19 @@ export function ClientSection({
             value={`${newClient.passportSeries ?? ''} ${newClient.passportNumber ?? ''}`.trim()}
           />
           {emptyClientFields.map((name) => (
-            <input key={name} type="hidden" name={name} value="" />
+            <input key={name} type="hidden" name={name} value={newClient[name] ?? ''} />
           ))}
           <div className="grid gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-elevated)] p-3 sm:col-span-2">
             <Button
               type="button"
               variant="soft"
               leadingIcon={<FiCamera aria-hidden />}
-              loading={passportScanBusy}
               onClick={() => setPassportScannerOpen(true)}
             >
-              {passportScanBusy ? 'Распознаём паспорт…' : 'Сканировать паспорт'}
+              Сканировать документы
             </Button>
             <p className="text-xs text-[var(--color-text-secondary)]">
-              Покажите камере главный разворот. Распознанные поля останутся редактируемыми.
+              Паспорт, прописка и обе стороны прав читаются по очереди автоматически.
             </p>
             {passportScanMessage ? (
               <p role="status" className="text-sm font-medium text-[var(--color-success)]">
@@ -316,14 +303,12 @@ export function ClientSection({
             {pending ? 'Сохраняем…' : 'Создать и выбрать'}
           </Button>
         </form>
-        <DocumentCameraCapture
+        <ClientDocumentAutofillDialog
           open={passportScannerOpen}
-          documentKind="PASSPORT_MAIN"
-          documentLabel="Главный разворот паспорта"
           onOpenChange={setPassportScannerOpen}
-          onCapture={(file) => void recognizePassport(file)}
-          onScanComplete={(elapsedMs) => {
-            scanElapsedRef.current = elapsedMs;
+          onApply={(fields) => {
+            updateNewClient(fields);
+            setPassportScanMessage('Документы распознаны. Проверьте заполненные данные.');
           }}
         />
       </section>

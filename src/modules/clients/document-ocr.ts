@@ -4,6 +4,7 @@ export const clientOcrDocumentKinds = [
   'PASSPORT_MAIN',
   'PASSPORT_REGISTRATION',
   'DRIVER_LICENSE',
+  'DRIVER_LICENSE_BACK',
 ] as const;
 
 export type ClientOcrDocumentKind = (typeof clientOcrDocumentKinds)[number];
@@ -13,6 +14,7 @@ export type ClientOcrFields = PassportOcrFields & {
   driverLicense?: string;
   driverLicenseIssuedAt?: string;
   driverLicenseExpiresAt?: string;
+  driverLicenseCategories?: string;
 };
 
 export function isClientOcrDocumentKind(value: unknown): value is ClientOcrDocumentKind {
@@ -117,9 +119,24 @@ function parseDriverLicense(text: string): ClientOcrFields {
   };
 }
 
+const driverLicenseCategoryPattern = /^(?:A1|A|B1|BE|B|C1E|C1|CE|C|D1E|D1|DE|D|M|TM|TB)$/u;
+
+function parseDriverLicenseBack(text: string): ClientOcrFields {
+  const categoryLine = lines(text.toUpperCase()).find((line) => /^9[).:\s-]+/u.test(line));
+  if (!categoryLine) return {};
+  const categories = categoryLine
+    .replace(/^9[).:\s-]+/u, '')
+    .split(/[^A-ZА-Я0-9]+/u)
+    .filter((value) => driverLicenseCategoryPattern.test(value));
+  return categories.length
+    ? { driverLicenseCategories: [...new Set(categories)].join(', ') }
+    : {};
+}
+
 export function parseClientDocumentOcr(kind: ClientOcrDocumentKind, text: string): ClientOcrFields {
   if (kind === 'PASSPORT_MAIN') return parseRussianPassportOcr(text);
   if (kind === 'PASSPORT_REGISTRATION') return parseRegistration(text);
+  if (kind === 'DRIVER_LICENSE_BACK') return parseDriverLicenseBack(text);
   return parseDriverLicense(text);
 }
 
@@ -134,8 +151,19 @@ export type ClientOcrImageCandidate = {
 };
 
 function hasEnoughClientOcrFields(kind: ClientOcrDocumentKind, fields: ClientOcrFields) {
-  if (kind === 'PASSPORT_MAIN') return Object.keys(fields).length >= 5;
+  if (kind === 'PASSPORT_MAIN') {
+    return Boolean(
+      fields.lastName &&
+        fields.firstName &&
+        fields.passportSeries &&
+        fields.passportNumber &&
+        fields.passportIssuedAt &&
+        fields.passportDivisionCode &&
+        fields.passportIssuedBy,
+    );
+  }
   if (kind === 'PASSPORT_REGISTRATION') return Boolean(fields.registrationAddress);
+  if (kind === 'DRIVER_LICENSE_BACK') return Boolean(fields.driverLicenseCategories);
   return Boolean(
     fields.driverLicense && fields.driverLicenseIssuedAt && fields.driverLicenseExpiresAt,
   );

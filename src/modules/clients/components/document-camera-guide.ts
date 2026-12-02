@@ -10,7 +10,7 @@ export type DocumentCameraGuide = {
 };
 
 export function getDocumentCameraGuide(kind: ClientOcrDocumentKind): DocumentCameraGuide {
-  if (kind === 'DRIVER_LICENSE') {
+  if (kind === 'DRIVER_LICENSE' || kind === 'DRIVER_LICENSE_BACK') {
     return {
       orientation: 'landscape',
       aspectRatio: driverLicenseAspectRatio,
