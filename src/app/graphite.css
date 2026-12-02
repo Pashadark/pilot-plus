@@ -18,7 +18,7 @@
 
 :root[data-interface='graphite'][data-theme='dark'] {
   color-scheme: dark;
-  --app-bg: #101014;
+  --app-bg: #2a2a2f;
   --app-surface: #252529;
   --app-surface-2: #343438;
   --app-surface-3: #434347;
