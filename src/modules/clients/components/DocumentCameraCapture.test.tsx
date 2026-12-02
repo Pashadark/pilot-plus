@@ -12,8 +12,18 @@ afterEach(() => {
 
 describe('DocumentCameraCapture', () => {
   it('включает живую камеру компьютера и показывает рамку документа', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const stop = vi.fn();
-    const stream = { getTracks: () => [{ stop }] } as unknown as MediaStream;
+    const applyConstraints = vi.fn().mockResolvedValue(undefined);
+    const videoTrack = {
+      stop,
+      getCapabilities: () => ({ focusMode: ['manual', 'continuous'] }),
+      applyConstraints,
+    };
+    const stream = {
+      getTracks: () => [videoTrack],
+      getVideoTracks: () => [videoTrack],
+    } as unknown as MediaStream;
     const getUserMedia = vi.fn().mockResolvedValue(stream);
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
@@ -34,10 +44,67 @@ describe('DocumentCameraCapture', () => {
       video: { facingMode: 'environment', width: { ideal: 1920 } },
       audio: false,
     });
-    expect(screen.getByText('Все четыре угла должны быть видны')).toBeTruthy();
+    expect(screen.getByText('Наведите камеру на документ')).toBeTruthy();
     expect(view.container.querySelector('video')?.srcObject).toBe(stream);
+    await waitFor(() =>
+      expect(applyConstraints).toHaveBeenCalledWith({
+        advanced: [{ focusMode: 'continuous' }],
+      }),
+    );
 
     view.unmount();
     expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it('перекрашивает рамку в зелёный, когда документ резкий и заполняет кадр', async () => {
+    const data = new Uint8ClampedArray(240 * 180 * 4);
+    for (let index = 0; index < data.length; index += 4) {
+      const luminance = (index / 4) % 2 === 0 ? 70 : 190;
+      data[index] = luminance;
+      data[index + 1] = luminance;
+      data[index + 2] = luminance;
+      data[index + 3] = 255;
+    }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: () => ({ data, width: 240, height: 180 }),
+    } as unknown as CanvasRenderingContext2D);
+
+    const videoTrack = {
+      stop: vi.fn(),
+      getCapabilities: () => ({}),
+      applyConstraints: vi.fn(),
+    };
+    const stream = {
+      getTracks: () => [videoTrack],
+      getVideoTracks: () => [videoTrack],
+    } as unknown as MediaStream;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockResolvedValue(stream) },
+    });
+
+    const view = render(
+      <DocumentCameraCapture
+        open
+        onOpenChange={vi.fn()}
+        documentLabel="Водительское удостоверение"
+        onCapture={vi.fn()}
+      />,
+    );
+    const video = view.container.querySelector('video');
+    expect(video).toBeTruthy();
+    Object.defineProperty(video, 'videoWidth', { configurable: true, value: 1280 });
+    Object.defineProperty(video, 'videoHeight', { configurable: true, value: 720 });
+
+    await waitFor(
+      () => {
+        const guide = screen.getByTestId('document-camera-guide');
+        expect(guide.getAttribute('data-frame-status')).toBe('ready');
+        expect(guide.className).toContain('border-emerald-400');
+      },
+      { timeout: 1_500 },
+    );
+    expect(screen.getByText('Документ виден хорошо')).toBeTruthy();
   });
 });
