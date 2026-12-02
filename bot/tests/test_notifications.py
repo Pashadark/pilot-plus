@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 import pytest
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.methods import SendMessage, SendPhoto
+from aiogram.types import URLInputFile
 import bot.services.notifications as notifications
 
 from bot.services.notifications import notification_worker
@@ -177,12 +178,13 @@ async def test_group_notification_sends_the_event_visual_as_a_photo_with_caption
         },
     })
 
-    bot.send_photo.assert_awaited_once_with(
-        -100777,
-        photo="https://supapro.ru/bot-events/v1/speeding.png",
-        caption="🚨 <b>Превышение скорости</b>",
-        parse_mode="HTML",
-    )
+    bot.send_photo.assert_awaited_once()
+    photo_call = bot.send_photo.await_args
+    assert photo_call.args == (-100777,)
+    assert isinstance(photo_call.kwargs["photo"], URLInputFile)
+    assert photo_call.kwargs["photo"].url == "https://supapro.ru/bot-events/v1/speeding.png"
+    assert photo_call.kwargs["caption"] == "🚨 <b>Превышение скорости</b>"
+    assert photo_call.kwargs["parse_mode"] == "HTML"
     bot.send_message.assert_not_awaited()
 
 
@@ -230,7 +232,8 @@ async def test_notification_retries_as_text_when_telegram_rejects_the_photo():
 
     photo_kwargs = bot.send_photo.await_args.kwargs
     message_kwargs = bot.send_message.await_args.kwargs
-    assert photo_kwargs["photo"] == "https://supapro.ru/bot-events/v1/service-center.png"
+    assert isinstance(photo_kwargs["photo"], URLInputFile)
+    assert photo_kwargs["photo"].url == "https://supapro.ru/bot-events/v1/service-center.png"
     assert photo_kwargs["reply_markup"] is message_kwargs["reply_markup"]
     assert bot.send_message.await_args.args == (
         -100777,
@@ -252,10 +255,11 @@ async def test_notification_sends_long_text_after_a_standalone_photo():
         },
     })
 
-    bot.send_photo.assert_awaited_once_with(
-        -100777,
-        photo="https://supapro.ru/bot-events/v1/unpaid-fines.png",
-    )
+    bot.send_photo.assert_awaited_once()
+    photo_call = bot.send_photo.await_args
+    assert photo_call.args == (-100777,)
+    assert isinstance(photo_call.kwargs["photo"], URLInputFile)
+    assert photo_call.kwargs["photo"].url == "https://supapro.ru/bot-events/v1/unpaid-fines.png"
     bot.send_message.assert_awaited_once_with(-100777, message)
 
 

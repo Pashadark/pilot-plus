@@ -1,6 +1,7 @@
 import asyncio
 from html import escape
 from aiogram.exceptions import TelegramBadRequest
+from aiogram.types import URLInputFile
 from bot.keyboards.client import client_main_menu
 from bot.keyboards.notifications import notification_actions
 
@@ -120,9 +121,10 @@ async def send_notification(bot, target, job: dict) -> None:
     )
 
     if trusted_photo:
+        photo = URLInputFile(trusted_photo)
         caption_fits = len(text.encode("utf-16-le")) // 2 <= _TELEGRAM_CAPTION_LIMIT
         if caption_fits:
-            photo_kwargs = {"photo": trusted_photo, "caption": text}
+            photo_kwargs = {"photo": photo, "caption": text}
             if parse_mode:
                 photo_kwargs["parse_mode"] = parse_mode
             if markup:
@@ -134,7 +136,7 @@ async def send_notification(bot, target, job: dict) -> None:
                 pass
         else:
             try:
-                await bot.send_photo(target, photo=trusted_photo)
+                await bot.send_photo(target, photo=photo)
             except TelegramBadRequest:
                 pass
             else:
