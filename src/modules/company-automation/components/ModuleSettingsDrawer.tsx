@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { FiCheckCircle } from 'react-icons/fi';
 
 import { useToast } from '@/shared/providers/ToastProvider';
-import { Button, Checkbox, Drawer, Input, Select } from '@/shared/ui';
+import { Button, Drawer, Input, Select } from '@/shared/ui';
 
 import { getCompanyModuleSettingsAction, saveCompanyModuleSettingsAction } from '../server/actions';
 import { MODULE_SETTINGS_DEFINITIONS } from '../settings-definition';
@@ -109,7 +109,7 @@ export function ModuleSettingsDrawer({
           {definition.fields.map((field) => (
             <ModuleSettingsFieldMotion key={field.name}>
               {field.kind === 'boolean' ? (
-                <label className="flex min-h-14 cursor-pointer items-start justify-between gap-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-elevated)]/55 px-3 py-2.5">
+                <label className="flex min-h-14 cursor-pointer items-center justify-between gap-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-elevated)]/55 px-3 py-2.5">
                   <span className="grid gap-1">
                     <span className="text-sm font-medium text-[var(--color-text)]">
                       {field.label}
@@ -118,12 +118,20 @@ export function ModuleSettingsDrawer({
                       {field.hint}
                     </span>
                   </span>
-                  <Checkbox
-                    aria-label={field.label}
-                    checked={Boolean(valueFor(values, field))}
-                    onChange={(event) => updateValue(field.name, event.target.checked)}
-                    className="mt-0.5 shrink-0"
-                  />
+                  <span className="relative h-5 w-9 shrink-0">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-label={field.label}
+                      checked={Boolean(valueFor(values, field))}
+                      onChange={(event) => updateValue(field.name, event.target.checked)}
+                      className="peer absolute inset-0 m-0 h-5 w-9 cursor-pointer appearance-none rounded-full border border-[var(--color-border-strong)] bg-[var(--color-surface)] transition-colors duration-200 checked:border-[var(--color-primary)] checked:bg-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] motion-reduce:transition-none"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow-sm transition-transform duration-200 peer-checked:translate-x-4 motion-reduce:transition-none"
+                    />
+                  </span>
                 </label>
               ) : field.kind === 'select' ? (
                 <Select

@@ -188,6 +188,35 @@ describe('CompanyModuleGrid', () => {
     expect(await screen.findByLabelText('Интервал проверки штрафов, мин')).toBeTruthy();
   });
 
+  it('uses a compact switch for boolean module settings', async () => {
+    actionMocks.getCompanyModuleSettingsAction.mockResolvedValue({
+      ok: true,
+      values: {
+        automaticHandling: true,
+        handoffToManager: true,
+        workingHoursFrom: '09:00',
+        workingHoursTo: '21:00',
+      },
+    });
+    render(<CompanyModuleGrid initialItems={moduleFixtures} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Настройки: Авито' }));
+
+    const control = await screen.findByRole('switch', {
+      name: 'Автоматически обрабатывать обращения',
+    });
+    expect(control.className).toContain('h-5');
+    expect(control.className).toContain('w-9');
+    expect(control.className).not.toContain('min-h-11');
+    expect(control.nextElementSibling?.className).toContain('size-4');
+
+    const settingRow = control.closest('label');
+    expect(settingRow).toBeTruthy();
+    fireEvent.click(settingRow!);
+
+    expect((control as HTMLInputElement).checked).toBe(false);
+  });
+
   it('saves module settings and shows success feedback', async () => {
     actionMocks.getCompanyModuleSettingsAction.mockResolvedValue({
       ok: true,
