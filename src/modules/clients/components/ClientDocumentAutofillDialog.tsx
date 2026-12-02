@@ -245,6 +245,9 @@ export function ClientDocumentAutofillDialog({
       )}
       <DocumentCameraCapture
         open={cameraKey !== null}
+        documentKind={
+          documents.find((document) => document.key === cameraKey)?.kind ?? 'PASSPORT_MAIN'
+        }
         onOpenChange={(next) => !next && setCameraKey(null)}
         documentLabel={
           documents.find((document) => document.key === cameraKey)?.label ?? 'Документ'

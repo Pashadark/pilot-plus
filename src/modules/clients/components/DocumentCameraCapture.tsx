@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FiCamera, FiCrosshair, FiX } from 'react-icons/fi';
 
+import type { ClientOcrDocumentKind, ClientOcrFields } from '@/modules/clients/document-ocr';
 import { Button } from '@/shared/ui/Button';
 import { Modal } from '@/shared/ui/Overlays';
 import {
@@ -14,13 +15,42 @@ import {
 type FocusCapabilities = MediaTrackCapabilities & { focusMode?: string[] };
 type FocusConstraint = MediaTrackConstraintSet & { focusMode: string };
 
+const liveOcrFields: Record<
+  ClientOcrDocumentKind,
+  readonly { key: keyof ClientOcrFields; label: string }[]
+> = {
+  PASSPORT_MAIN: [
+    { key: 'lastName', label: 'Фамилия' },
+    { key: 'firstName', label: 'Имя' },
+    { key: 'middleName', label: 'Отчество' },
+    { key: 'birthDate', label: 'Дата рождения' },
+    { key: 'passportSeries', label: 'Серия паспорта' },
+    { key: 'passportNumber', label: 'Номер паспорта' },
+    { key: 'passportIssuedAt', label: 'Дата выдачи' },
+    { key: 'passportDivisionCode', label: 'Код подразделения' },
+    { key: 'passportIssuedBy', label: 'Кем выдан' },
+  ],
+  PASSPORT_REGISTRATION: [{ key: 'registrationAddress', label: 'Адрес регистрации' }],
+  DRIVER_LICENSE: [
+    { key: 'driverLicense', label: 'Серия и номер прав' },
+    { key: 'driverLicenseIssuedAt', label: 'Дата выдачи прав' },
+    { key: 'driverLicenseExpiresAt', label: 'Срок действия прав' },
+  ],
+};
+
+function canvasBlob(canvas: HTMLCanvasElement) {
+  return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.84));
+}
+
 export function DocumentCameraCapture({
   open,
+  documentKind,
   onOpenChange,
   documentLabel,
   onCapture,
 }: {
   open: boolean;
+  documentKind: ClientOcrDocumentKind;
   onOpenChange(open: boolean): void;
   documentLabel: string;
   onCapture(file: File): void;
@@ -33,16 +63,23 @@ export function DocumentCameraCapture({
   const [frameStatus, setFrameStatus] = useState<DocumentFrameStatus>('waiting');
   const [focusAvailable, setFocusAvailable] = useState(false);
   const [focusEnabled, setFocusEnabled] = useState(false);
+  const [liveFields, setLiveFields] = useState<ClientOcrFields>({});
+  const [liveOcrBusy, setLiveOcrBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     let active = true;
     let qualityTimer: number | undefined;
+    let liveOcrInFlight = false;
+    let liveOcrAttempts = 0;
+    let lastLiveOcrAt = 0;
     void Promise.resolve().then(() => {
       if (!active) return;
       setFrameStatus('waiting');
       setFocusAvailable(false);
       setFocusEnabled(false);
+      setLiveFields({});
+      setLiveOcrBusy(false);
     });
     const mediaDevices = navigator.mediaDevices;
     if (!mediaDevices?.getUserMedia) {
@@ -94,6 +131,66 @@ export function DocumentCameraCapture({
         canvas.width = 240;
         canvas.height = 180;
         const context = canvas.getContext('2d', { willReadFrequently: true });
+        const recognizeLiveFrame = async () => {
+          if (
+            !active ||
+            liveOcrInFlight ||
+            liveOcrAttempts >= 8 ||
+            !video?.videoWidth ||
+            !video.videoHeight
+          ) {
+            return;
+          }
+          liveOcrInFlight = true;
+          liveOcrAttempts += 1;
+          lastLiveOcrAt = Date.now();
+          setLiveOcrBusy(true);
+          try {
+            const preview = document.createElement('canvas');
+            const sourceWidth = video.videoWidth * 0.82;
+            const sourceHeight = video.videoHeight * 0.82;
+            preview.width = Math.min(1280, Math.round(sourceWidth));
+            preview.height = Math.round(preview.width * (sourceHeight / sourceWidth));
+            preview
+              .getContext('2d')
+              ?.drawImage(
+                video,
+                video.videoWidth * 0.09,
+                video.videoHeight * 0.09,
+                sourceWidth,
+                sourceHeight,
+                0,
+                0,
+                preview.width,
+                preview.height,
+              );
+            const blob = await canvasBlob(preview);
+            if (!blob || !active) return;
+            const payload = new FormData();
+            payload.set('mode', 'live');
+            payload.set('documentKind', documentKind);
+            payload.set('file', new File([blob], 'live-document.jpg', { type: 'image/jpeg' }));
+            const response = await fetch('/clients/document-ocr', {
+              method: 'POST',
+              body: payload,
+            });
+            const result = (await response.json()) as { fields?: ClientOcrFields };
+            if (!active || !response.ok || !result.fields) return;
+            setLiveFields((current) => {
+              const next = { ...current };
+              const writable = next as Record<string, string | undefined>;
+              for (const [key, value] of Object.entries(result.fields ?? {})) {
+                if (value) writable[key] = value;
+              }
+              return next;
+            });
+          } catch {
+            // Live recognition is best-effort; the captured photo still uses full OCR.
+          } finally {
+            liveOcrInFlight = false;
+            if (active) setLiveOcrBusy(false);
+          }
+        };
         qualityTimer = window.setInterval(() => {
           if (!active || !context || !video?.videoWidth || !video.videoHeight) return;
           const sourceX = video.videoWidth * 0.09;
@@ -115,6 +212,9 @@ export function DocumentCameraCapture({
             context.getImageData(0, 0, canvas.width, canvas.height),
           );
           setFrameStatus(quality.status);
+          if (quality.status === 'ready' && Date.now() - lastLiveOcrAt >= 2_200) {
+            void recognizeLiveFrame();
+          }
         }, 450);
       })
       .catch(() => setError('Не удалось включить камеру. Разрешите доступ в настройках браузера.'));
@@ -126,7 +226,7 @@ export function DocumentCameraCapture({
       focusTrackRef.current = null;
       focusModesRef.current = [];
     };
-  }, [open]);
+  }, [documentKind, open]);
 
   const requestFocus = () => {
     const track = focusTrackRef.current;
@@ -217,6 +317,35 @@ export function DocumentCameraCapture({
             ? 'Камера поддерживает фокусировку — при необходимости нажмите «Навести фокус».'
             : 'Эта камера не позволяет браузеру управлять фокусом. Держите документ неподвижно и немного измените расстояние.'}
       </p>
+      <div className="mt-4">
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <p className="text-sm font-semibold text-[var(--color-text-primary)]">Данные из камеры</p>
+          <span className="text-xs text-[var(--color-text-secondary)]">
+            {liveOcrBusy ? 'Читаем документ…' : 'Зелёным — уже распознано'}
+          </span>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {liveOcrFields[documentKind].map(({ key, label }) => {
+            const value = liveFields[key];
+            return (
+              <div
+                key={key}
+                data-live-ocr-field
+                className={`rounded-[var(--radius-sm)] border px-3 py-2 transition-colors duration-200 ${
+                  value
+                    ? 'border-emerald-500/35 bg-emerald-500/15 text-[var(--color-text-primary)]'
+                    : 'border-[var(--color-border)] bg-[var(--color-surface-muted)] text-[var(--color-text-secondary)]'
+                }`}
+              >
+                <span className="block text-[11px] font-semibold tracking-wide uppercase">
+                  {label}
+                </span>
+                <span className="mt-0.5 block min-h-5 text-sm font-medium">{value || 'Ищем…'}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
       {error ? (
         <p role="alert" className="mt-3 text-sm text-[var(--color-danger)]">
           {error}

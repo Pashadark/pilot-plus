@@ -8,6 +8,7 @@ import { DocumentCameraCapture } from './DocumentCameraCapture';
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('DocumentCameraCapture', () => {
@@ -33,6 +34,7 @@ describe('DocumentCameraCapture', () => {
     const view = render(
       <DocumentCameraCapture
         open
+        documentKind="PASSPORT_MAIN"
         onOpenChange={vi.fn()}
         documentLabel="Основной разворот паспорта"
         onCapture={vi.fn()}
@@ -69,6 +71,9 @@ describe('DocumentCameraCapture', () => {
       drawImage: vi.fn(),
       getImageData: () => ({ data, width: 240, height: 180 }),
     } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+      callback(null);
+    });
 
     const videoTrack = {
       stop: vi.fn(),
@@ -87,6 +92,7 @@ describe('DocumentCameraCapture', () => {
     const view = render(
       <DocumentCameraCapture
         open
+        documentKind="DRIVER_LICENSE"
         onOpenChange={vi.fn()}
         documentLabel="Водительское удостоверение"
         onCapture={vi.fn()}
@@ -106,5 +112,62 @@ describe('DocumentCameraCapture', () => {
       { timeout: 1_500 },
     );
     expect(screen.getByText('Документ виден хорошо')).toBeTruthy();
+  });
+
+  it('подсвечивает бледно-зелёным строки, уже прочитанные из живого кадра', async () => {
+    const data = new Uint8ClampedArray(240 * 180 * 4);
+    for (let index = 0; index < data.length; index += 4) {
+      const luminance = (index / 4) % 2 === 0 ? 70 : 190;
+      data[index] = luminance;
+      data[index + 1] = luminance;
+      data[index + 2] = luminance;
+      data[index + 3] = 255;
+    }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: () => ({ data, width: 240, height: 180 }),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+      callback(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }));
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ fields: { lastName: 'ИВАНОВ', firstName: 'ИВАН' } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    );
+    const videoTrack = {
+      stop: vi.fn(),
+      getCapabilities: () => ({}),
+      applyConstraints: vi.fn(),
+    };
+    const stream = {
+      getTracks: () => [videoTrack],
+      getVideoTracks: () => [videoTrack],
+    } as unknown as MediaStream;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockResolvedValue(stream) },
+    });
+
+    const view = render(
+      <DocumentCameraCapture
+        open
+        documentKind="PASSPORT_MAIN"
+        onOpenChange={vi.fn()}
+        documentLabel="Основной разворот паспорта"
+        onCapture={vi.fn()}
+      />,
+    );
+    const video = view.container.querySelector('video');
+    Object.defineProperty(video, 'videoWidth', { configurable: true, value: 1280 });
+    Object.defineProperty(video, 'videoHeight', { configurable: true, value: 720 });
+
+    const recognized = await screen.findByText('ИВАНОВ', {}, { timeout: 4_000 });
+    expect(recognized.closest('[data-live-ocr-field]')?.className).toContain('bg-emerald-500/15');
+    expect(screen.getByText('Фамилия')).toBeTruthy();
   });
 });

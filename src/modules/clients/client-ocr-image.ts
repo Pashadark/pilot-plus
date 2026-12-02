@@ -103,6 +103,16 @@ export async function createClientOcrImageCandidates(
   );
 }
 
+/**
+ * Prepares one correctly oriented camera frame for a fast live OCR preview.
+ * The final scan still checks every rotation and extracts number-only crops.
+ */
+export async function createClientOcrPreviewImage(bytes: Uint8Array, kind: ClientOcrDocumentKind) {
+  if (kind === 'PASSPORT_MAIN') return preprocessRussianPassportForOcr(bytes);
+  if (kind === 'DRIVER_LICENSE') return preprocessDriverLicenseForOcr(bytes);
+  return preprocessRegistrationForOcr(bytes);
+}
+
 export async function createClientOcrNumberCandidates(
   bytes: Uint8Array,
   kind: ClientOcrDocumentKind,
@@ -130,13 +140,7 @@ export async function createClientOcrNumberCandidates(
   ];
   return Promise.all(
     cropSpecs.map((crop) =>
-      sharp(bytes)
-        .extract(crop)
-        .resize({ width: 2000 })
-        .normalize()
-        .sharpen()
-        .png()
-        .toBuffer(),
+      sharp(bytes).extract(crop).resize({ width: 2000 }).normalize().sharpen().png().toBuffer(),
     ),
   );
 }

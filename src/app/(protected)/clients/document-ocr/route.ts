@@ -14,11 +14,13 @@ import { getClientAccess } from '@/modules/clients/access';
 import {
   createClientOcrImageCandidates,
   createClientOcrNumberCandidates,
+  createClientOcrPreviewImage,
   extractRussianPassportPortrait,
 } from '@/modules/clients/client-ocr-image';
 import {
   isClientOcrDocumentKind,
   mergeClientOcrSupplementalTexts,
+  parseClientDocumentOcr,
   recognizeBestClientOcrCandidate,
 } from '@/modules/clients/document-ocr';
 
@@ -50,10 +52,7 @@ function recognize(path: string, options?: { psm?: string; whitelist?: string })
   });
 }
 
-async function recognizeBytes(
-  bytes: Uint8Array,
-  options?: { psm?: string; whitelist?: string },
-) {
+async function recognizeBytes(bytes: Uint8Array, options?: { psm?: string; whitelist?: string }) {
   const path = join(tmpdir(), `supapro-client-document-${randomUUID()}.png`);
   try {
     await writeFile(path, bytes, { flag: 'wx' });
@@ -86,6 +85,11 @@ export async function POST(request: Request) {
       );
     }
     const isPassport = documentKind === 'PASSPORT_MAIN';
+    if (formData.get('mode') === 'live') {
+      const preview = await createClientOcrPreviewImage(bytes, documentKind);
+      const text = await recognizeBytes(preview, { psm: isPassport ? '11' : '6' });
+      return NextResponse.json({ fields: parseClientDocumentOcr(documentKind, text) });
+    }
     const candidates = await createClientOcrImageCandidates(bytes, documentKind);
     const best = await recognizeBestClientOcrCandidate(documentKind, candidates, (candidate) =>
       recognizeBytes(candidate.bytes, { psm: isPassport ? '11' : '6' }),
@@ -103,11 +107,7 @@ export async function POST(request: Request) {
             whitelist: '0123456789 ',
           }),
         );
-        const fields = mergeClientOcrSupplementalTexts(
-          documentKind,
-          best.text,
-          supplementalTexts,
-        );
+        const fields = mergeClientOcrSupplementalTexts(documentKind, best.text, supplementalTexts);
         if (isPassport ? fields.passportNumber : fields.driverLicense) break;
       }
     }

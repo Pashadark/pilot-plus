@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createClientOcrImageCandidates,
   createClientOcrNumberCandidates,
+  createClientOcrPreviewImage,
   extractRussianPassportPortrait,
   preprocessDriverLicenseForOcr,
   preprocessRussianPassportForOcr,
@@ -11,6 +12,21 @@ import {
 } from './client-ocr-image';
 
 describe('passport OCR preprocessing', () => {
+  it('prepares only one current-orientation image for live camera OCR', async () => {
+    const source = await sharp({
+      create: { width: 1200, height: 800, channels: 3, background: '#f4f1ea' },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const preview = await createClientOcrPreviewImage(source, 'PASSPORT_MAIN');
+    const metadata = await sharp(preview).metadata();
+
+    expect(metadata.format).toBe('png');
+    expect(metadata.width).toBe(1800);
+    expect(metadata.height).toBe(1200);
+  });
+
   it('prepares both vertical passport edges for serial-number OCR', async () => {
     const source = await sharp({
       create: { width: 1800, height: 1080, channels: 3, background: '#f4f1ea' },
@@ -19,9 +35,7 @@ describe('passport OCR preprocessing', () => {
       .toBuffer();
 
     const candidates = await createClientOcrNumberCandidates(source, 'PASSPORT_MAIN');
-    const metadata = await Promise.all(
-      candidates.map((candidate) => sharp(candidate).metadata()),
-    );
+    const metadata = await Promise.all(candidates.map((candidate) => sharp(candidate).metadata()));
 
     expect(candidates).toHaveLength(8);
     expect(metadata.every((item) => item.width === 1800)).toBe(true);
@@ -96,9 +110,7 @@ describe('preprocessDriverLicenseForOcr', () => {
       .toBuffer();
 
     const candidates = await createClientOcrNumberCandidates(source, 'DRIVER_LICENSE');
-    const metadata = await Promise.all(
-      candidates.map((candidate) => sharp(candidate).metadata()),
-    );
+    const metadata = await Promise.all(candidates.map((candidate) => sharp(candidate).metadata()));
 
     expect(candidates).toHaveLength(2);
     expect(metadata.every((item) => item.width === 2000)).toBe(true);
