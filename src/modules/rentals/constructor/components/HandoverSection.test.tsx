@@ -43,4 +43,24 @@ describe('HandoverSection', () => {
       allowedDrivers: [{ fullName: '', licenseSeries: '', licenseNumber: '' }],
     });
   });
+
+  it('keeps every driver in a responsive card without a rigid desktop-only row', () => {
+    render(
+      <HandoverSection
+        state={{
+          agreementType: 'STANDARD',
+          clientMode: 'existing',
+          allowedDrivers: [
+            { fullName: 'Иванов Иван Иванович', licenseSeries: '4512', licenseNumber: '346678' },
+          ],
+        }}
+        onChange={vi.fn()}
+      />,
+    );
+
+    const card = screen.getByTestId('allowed-driver-card');
+    expect(card.className).toContain('min-w-0');
+    expect(card.className).not.toContain('grid-cols-[minmax');
+    expect(screen.getByRole('button', { name: 'Удалить водителя 1' })).toBeTruthy();
+  });
 });

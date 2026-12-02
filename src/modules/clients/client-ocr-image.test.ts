@@ -23,8 +23,8 @@ describe('passport OCR preprocessing', () => {
     const metadata = await sharp(preview).metadata();
 
     expect(metadata.format).toBe('png');
-    expect(metadata.width).toBe(1800);
-    expect(metadata.height).toBe(1200);
+    expect(metadata.width).toBe(960);
+    expect(metadata.height).toBe(640);
   });
 
   it('prepares both vertical passport edges for serial-number OCR', async () => {

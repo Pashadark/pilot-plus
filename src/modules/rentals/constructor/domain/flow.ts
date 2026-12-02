@@ -23,7 +23,14 @@ export function validateSection(
 ): string[] {
   if (id === 'general') {
     if (!state.companyId) return ['Не выбрана компания.'];
-    if (state.counterpartyType !== 'LEGAL_ENTITY') return [];
+    if (!state.counterpartyType) return ['Выберите физическое или юридическое лицо.'];
+    return [];
+  }
+  if (id === 'client') {
+    if (!state.counterpartyType) return ['Сначала выберите тип стороны договора.'];
+    if (state.counterpartyType === 'INDIVIDUAL') {
+      return state.clientId ? [] : ['Выберите или создайте клиента.'];
+    }
     const legal = state.legalEntity;
     if (!legal?.fullName.trim()) return ['Укажите полное наименование юридического лица.'];
     if (!/^\d{10}$/u.test(legal.inn)) return ['ИНН юридического лица должен содержать 10 цифр.'];
@@ -37,9 +44,8 @@ export function validateSection(
     ) {
       return ['Укажите номер и дату доверенности.'];
     }
-    return [];
+    return state.clientId ? [] : ['Выберите представителя юридического лица.'];
   }
-  if (id === 'client') return state.clientId ? [] : ['Выберите или создайте клиента.'];
   if (id === 'documents') {
     return state.documentsReady ? [] : ['Проверьте паспорт и водительское удостоверение.'];
   }

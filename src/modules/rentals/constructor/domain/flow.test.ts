@@ -22,13 +22,14 @@ describe('rental constructor flow', () => {
   });
 
   it('requires a client before documents and rental data', () => {
-    expect(validateSection(empty, 'client')).toContain('Выберите или создайте клиента.');
+    expect(validateSection(empty, 'client')).toContain('Сначала выберите тип стороны договора.');
     expect(sectionStatus(empty, 'client')).toBe('error');
   });
 
   it('marks a valid client section complete', () => {
     const state: RentalConstructorState = {
       ...empty,
+      counterpartyType: 'INDIVIDUAL',
       clientId: 'client-1',
       clientFullName: 'Щапова Анна Петровна',
     };
@@ -41,7 +42,7 @@ describe('rental constructor flow', () => {
     expect(validateSection(empty, 'review')).toEqual(
       expect.arrayContaining([
         'Не выбрана компания.',
-        'Выберите или создайте клиента.',
+        'Сначала выберите тип стороны договора.',
         'Проверьте паспорт и водительское удостоверение.',
         'Выберите автомобиль.',
         'Укажите срок и стоимость аренды.',
@@ -66,8 +67,28 @@ describe('rental constructor flow', () => {
       },
     };
     expect(validateSection(state, 'general')).toEqual([]);
+    expect(validateSection(state, 'client')).toContain('Выберите представителя юридического лица.');
     expect(
-      validateSection({ ...state, legalEntity: { ...state.legalEntity!, inn: '123' } }, 'general'),
+      validateSection(
+        {
+          ...state,
+          clientId: 'representative-1',
+          legalEntity: { ...state.legalEntity!, inn: '123' },
+        },
+        'client',
+      ),
     ).toContain('ИНН юридического лица должен содержать 10 цифр.');
+  });
+
+  it('keeps the first step limited to choosing the counterparty type', () => {
+    expect(validateSection({ ...empty, companyId: 'company-a' }, 'general')).toContain(
+      'Выберите физическое или юридическое лицо.',
+    );
+    expect(
+      validateSection(
+        { ...empty, companyId: 'company-a', counterpartyType: 'LEGAL_ENTITY' },
+        'general',
+      ),
+    ).toEqual([]);
   });
 });

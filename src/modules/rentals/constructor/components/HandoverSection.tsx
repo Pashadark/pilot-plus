@@ -27,7 +27,7 @@ function PaymentToggle({
         type="checkbox"
         checked={checked}
         onChange={(event) => onChange(event.currentTarget.checked)}
-        className="size-5 accent-[var(--color-primary)]"
+        className="size-4 accent-[var(--color-primary)]"
       />
       {label}
     </label>
@@ -109,55 +109,63 @@ export function HandoverSection({
         {drivers.length ? (
           <div className="grid gap-3">
             {drivers.map((driver, index) => (
-              <div
+              <article
                 key={index}
-                className="grid gap-3 rounded-[var(--radius-sm)] bg-[var(--color-elevated)] p-3 sm:grid-cols-[minmax(12rem,1fr)_8rem_10rem_auto]"
+                data-testid="allowed-driver-card"
+                className="min-w-0 rounded-[var(--radius-sm)] bg-[var(--color-elevated)] p-3"
               >
-                <Input
-                  label={`ФИО водителя ${index + 1}`}
-                  value={driver.fullName}
-                  onChange={(event) => updateDriver(index, { fullName: event.currentTarget.value })}
-                />
-                <Input
-                  label="Серия прав"
-                  inputMode="numeric"
-                  maxLength={4}
-                  pattern="\d{4}"
-                  value={driver.licenseSeries}
-                  onChange={(event) =>
-                    updateDriver(index, {
-                      licenseSeries: event.currentTarget.value.replace(/\D/gu, '').slice(0, 4),
-                    })
-                  }
-                />
-                <Input
-                  label="Номер прав"
-                  inputMode="numeric"
-                  maxLength={6}
-                  pattern="\d{6}"
-                  value={driver.licenseNumber}
-                  onChange={(event) =>
-                    updateDriver(index, {
-                      licenseNumber: event.currentTarget.value.replace(/\D/gu, '').slice(0, 6),
-                    })
-                  }
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Удалить водителя ${index + 1}`}
-                  leadingIcon={<FiTrash2 aria-hidden />}
-                  onClick={() =>
-                    onChange({
-                      allowedDrivers: drivers.filter((_, driverIndex) => driverIndex !== index),
-                    })
-                  }
-                  className="self-end"
-                >
-                  Удалить
-                </Button>
-              </div>
+                <header className="mb-3 flex items-center justify-between gap-3">
+                  <b className="text-sm">Водитель {index + 1}</b>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Удалить водителя ${index + 1}`}
+                    leadingIcon={<FiTrash2 aria-hidden />}
+                    onClick={() =>
+                      onChange({
+                        allowedDrivers: drivers.filter((_, driverIndex) => driverIndex !== index),
+                      })
+                    }
+                  >
+                    Удалить
+                  </Button>
+                </header>
+                <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                  <Input
+                    label={`ФИО водителя ${index + 1}`}
+                    value={driver.fullName}
+                    onChange={(event) =>
+                      updateDriver(index, { fullName: event.currentTarget.value })
+                    }
+                    className="sm:col-span-2"
+                  />
+                  <Input
+                    label="Серия прав"
+                    inputMode="numeric"
+                    maxLength={4}
+                    pattern="\d{4}"
+                    value={driver.licenseSeries}
+                    onChange={(event) =>
+                      updateDriver(index, {
+                        licenseSeries: event.currentTarget.value.replace(/\D/gu, '').slice(0, 4),
+                      })
+                    }
+                  />
+                  <Input
+                    label="Номер прав"
+                    inputMode="numeric"
+                    maxLength={6}
+                    pattern="\d{6}"
+                    value={driver.licenseNumber}
+                    onChange={(event) =>
+                      updateDriver(index, {
+                        licenseNumber: event.currentTarget.value.replace(/\D/gu, '').slice(0, 6),
+                      })
+                    }
+                  />
+                </div>
+              </article>
             ))}
           </div>
         ) : (

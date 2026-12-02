@@ -119,7 +119,7 @@ describe('DocumentCameraCapture', () => {
     );
   });
 
-  it('перекрашивает рамку в зелёный, когда документ резкий и заполняет кадр', async () => {
+  it('не делает рамку зелёной только из-за хорошего качества кадра', async () => {
     const data = new Uint8ClampedArray(240 * 180 * 4);
     for (let index = 0; index < data.length; index += 4) {
       const luminance = (index / 4) % 2 === 0 ? 70 : 190;
@@ -167,12 +167,12 @@ describe('DocumentCameraCapture', () => {
     await waitFor(
       () => {
         const guide = screen.getByTestId('document-camera-guide');
-        expect(guide.getAttribute('data-frame-status')).toBe('ready');
-        expect(guide.className).toContain('border-emerald-400');
+        expect(guide.getAttribute('data-frame-status')).toBe('reading');
+        expect(guide.className).toContain('border-red-500');
       },
       { timeout: 1_500 },
     );
-    expect(screen.getByText('Документ виден хорошо')).toBeTruthy();
+    expect(screen.getByText('Читаем документ…')).toBeTruthy();
   });
 
   it('подсвечивает бледно-зелёным строки, уже прочитанные из живого кадра', async () => {
@@ -229,11 +229,14 @@ describe('DocumentCameraCapture', () => {
     const recognized = await screen.findByText('ИВАНОВ', {}, { timeout: 4_000 });
     expect(recognized.closest('[data-live-ocr-field]')?.className).toContain('bg-emerald-500/15');
     expect(screen.getByText('Фамилия')).toBeTruthy();
-    expect(screen.getByTestId('document-camera-guide').className).toContain('border-emerald-400');
-    const highlight = screen.getByTestId('document-camera-guide').querySelector(
-      '[data-ocr-highlight="lastName"]',
-    );
+    expect(screen.getByTestId('document-camera-guide').className).toContain('border-red-500');
+    const highlight = screen
+      .getByTestId('document-camera-guide')
+      .querySelector('[data-ocr-highlight="lastName"]');
     expect(highlight?.className).toContain('bg-emerald-300/25');
+    expect(highlight?.className).not.toContain('border');
+    expect(highlight?.className).not.toContain('shadow');
+    expect(screen.getByText(/Время сканирования:/)).toBeTruthy();
     await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2), {
       timeout: 1_900,
     });
@@ -243,9 +246,10 @@ describe('DocumentCameraCapture', () => {
   it('автоматически сохраняет полностью распознанный документ ровно один раз', async () => {
     const data = new Uint8ClampedArray(240 * 180 * 4);
     for (let index = 0; index < data.length; index += 4) {
-      data[index] = 130;
-      data[index + 1] = 130;
-      data[index + 2] = 130;
+      const luminance = (index / 4) % 2 === 0 ? 70 : 190;
+      data[index] = luminance;
+      data[index + 1] = luminance;
+      data[index + 2] = luminance;
       data[index + 3] = 255;
     }
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({

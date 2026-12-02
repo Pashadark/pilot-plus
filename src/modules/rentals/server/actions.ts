@@ -365,14 +365,10 @@ function draftValues(formData: FormData) {
       typeof legalEntity?.legalAddress === 'string' ? legalEntity.legalAddress.trim() : '';
     const directorName =
       typeof legalEntity?.directorName === 'string' ? legalEntity.directorName.trim() : '';
-    const signingAuthority = legalEntity?.signingAuthority;
-    const powerOfAttorneyNumber =
-      typeof legalEntity?.powerOfAttorneyNumber === 'string'
-        ? legalEntity.powerOfAttorneyNumber.trim()
-        : '';
-    const powerOfAttorneyDate =
-      typeof legalEntity?.powerOfAttorneyDate === 'string'
-        ? legalEntity.powerOfAttorneyDate.trim()
+    const representativeAuthority = legalEntity?.representativeAuthority;
+    const representativeAuthorityDetails =
+      typeof legalEntity?.representativeAuthorityDetails === 'string'
+        ? legalEntity.representativeAuthorityDetails.trim()
         : '';
     if (
       !fullName ||
@@ -381,9 +377,8 @@ function draftValues(formData: FormData) {
       !/^\d{13}$/u.test(ogrn) ||
       !legalAddress ||
       !directorName ||
-      (signingAuthority !== 'CHARTER' && signingAuthority !== 'POWER_OF_ATTORNEY') ||
-      (signingAuthority === 'POWER_OF_ATTORNEY' &&
-        (!powerOfAttorneyNumber || !/^\d{4}-\d{2}-\d{2}$/u.test(powerOfAttorneyDate)))
+      (representativeAuthority !== 'CHARTER' && representativeAuthority !== 'POWER_OF_ATTORNEY') ||
+      (representativeAuthority === 'POWER_OF_ATTORNEY' && !representativeAuthorityDetails)
     ) {
       throw new Error('VALIDATION');
     }

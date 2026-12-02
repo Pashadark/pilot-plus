@@ -20,6 +20,21 @@ export type RentalLegalEntityDetails = {
   email?: string;
 };
 
+export const emptyRentalLegalEntity: RentalLegalEntityDetails = {
+  fullName: '',
+  shortName: '',
+  inn: '',
+  kpp: '',
+  ogrn: '',
+  legalAddress: '',
+  actualAddress: '',
+  directorName: '',
+  representativeAuthority: 'CHARTER',
+  representativeAuthorityDetails: '',
+  phone: '',
+  email: '',
+};
+
 export type RentalAllowedDriver = {
   fullName: string;
   licenseSeries: string;

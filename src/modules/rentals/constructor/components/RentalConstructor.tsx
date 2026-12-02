@@ -10,8 +10,13 @@ import {
 } from '@/modules/rentals/domain/calculate-rental';
 import { Modal } from '@/shared/ui/Overlays';
 import { validateSection } from '../domain/flow';
+import { buildContractPreview } from '../domain/preview';
 import type { RentalConstructorBootstrap } from '../server/bootstrap';
-import type { RentalConstructorSectionId, RentalConstructorState } from '../domain/types';
+import {
+  emptyRentalLegalEntity,
+  type RentalConstructorSectionId,
+  type RentalConstructorState,
+} from '../domain/types';
 import { finalizeRentalConstructorAction, saveConstructorDraftAction } from '../server/actions';
 import { ContractPreview } from './ContractPreview';
 import { ConstructorFooter } from './ConstructorFooter';
@@ -65,12 +70,19 @@ function hasRequiredDocuments(
 function draftFormData(state: RentalConstructorState, templateVersionId: string | null) {
   if (
     !state.companyId ||
+    !state.counterpartyType ||
     !state.clientId ||
     !state.vehicleId ||
     !state.startsAt ||
     !state.endsAt ||
     state.dailyRateMinor === undefined ||
     !templateVersionId
+  ) {
+    return null;
+  }
+  if (
+    validateSection(state, 'general').length > 0 ||
+    validateSection(state, 'client').length > 0
   ) {
     return null;
   }
@@ -135,7 +147,6 @@ export function RentalConstructor({ bootstrap }: { bootstrap: RentalConstructorB
   const initialState = useMemo<RentalConstructorState>(
     () => ({
       agreementType: 'STANDARD',
-      counterpartyType: 'INDIVIDUAL',
       clientMode: 'existing',
       companyId: bootstrap.companyId,
       clientId: bootstrap.preferredClient?.id,
@@ -149,9 +160,28 @@ export function RentalConstructor({ bootstrap }: { bootstrap: RentalConstructorB
     [bootstrap],
   );
   const [state, setState] = useState(initialState);
+  const previewModel = useMemo(() => {
+    const client = bootstrap.clients.find((item) => item.id === state.clientId) ?? null;
+    const vehicle = bootstrap.vehicles.find((item) => item.id === state.vehicleId) ?? null;
+    return buildContractPreview(state, {
+      company: bootstrap.company,
+      client: client ? { phone: client.phone } : null,
+      vehicle: vehicle
+        ? {
+            label: vehicle.label,
+            registrationNumber: vehicle.registrationNumber,
+            vin: vehicle.vin,
+          }
+        : null,
+    });
+  }, [bootstrap.clients, bootstrap.company, bootstrap.vehicles, state]);
   const stateRef = useRef(state);
   stateRef.current = state;
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const exactPreviewSource =
+    state.rentalId && state.expectedUpdatedAt && saveStatus !== 'saving'
+      ? `/rentals/${encodeURIComponent(state.rentalId)}/preview?version=${encodeURIComponent(state.expectedUpdatedAt)}`
+      : undefined;
   const [saveError, setSaveError] = useState('');
   const [finalizing, setFinalizing] = useState(false);
   const [finalizeError, setFinalizeError] = useState('');
@@ -362,6 +392,17 @@ export function RentalConstructor({ bootstrap }: { bootstrap: RentalConstructorB
           companyId={bootstrap.companyId}
           clients={bootstrap.clients}
           selectedId={state.clientId}
+          counterpartyType={state.counterpartyType}
+          legalEntity={state.legalEntity}
+          onLegalEntityChange={(patch) =>
+            patchState({
+              legalEntity: {
+                ...emptyRentalLegalEntity,
+                ...state.legalEntity,
+                ...patch,
+              },
+            })
+          }
           onSelected={selectClient}
         />
       );
@@ -502,11 +543,7 @@ export function RentalConstructor({ bootstrap }: { bootstrap: RentalConstructorB
         <aside className="hidden min-w-0 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-elevated)] p-4 shadow-[var(--shadow-card)] xl:block">
           <h2 className="text-lg font-bold">Предварительный просмотр договора</h2>
           <div className="mt-4 max-h-[calc(100dvh-12rem)] overflow-y-auto rounded-[var(--radius-md)] p-2">
-            <ContractPreview
-              rentalId={state.rentalId}
-              version={state.expectedUpdatedAt}
-              saveStatus={saveStatus}
-            />
+            <ContractPreview preview={previewModel} exactSource={exactPreviewSource} />
           </div>
         </aside>
       </div>
@@ -528,11 +565,7 @@ export function RentalConstructor({ bootstrap }: { bootstrap: RentalConstructorB
         backdropClassName="p-2 sm:p-4 xl:hidden"
       >
         {previewOpen ? (
-          <ContractPreview
-            rentalId={state.rentalId}
-            version={state.expectedUpdatedAt}
-            saveStatus={saveStatus}
-          />
+          <ContractPreview preview={previewModel} exactSource={exactPreviewSource} />
         ) : null}
       </Modal>
     </main>

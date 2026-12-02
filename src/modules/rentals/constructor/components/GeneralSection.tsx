@@ -2,24 +2,7 @@
 
 import { FiBriefcase, FiUser } from 'react-icons/fi';
 
-import { Input, Select } from '@/shared/ui';
-
-import type { RentalConstructorState, RentalLegalEntityDetails } from '../domain/types';
-
-const emptyLegalEntity: RentalLegalEntityDetails = {
-  fullName: '',
-  shortName: '',
-  inn: '',
-  kpp: '',
-  ogrn: '',
-  legalAddress: '',
-  actualAddress: '',
-  directorName: '',
-  representativeAuthority: 'CHARTER',
-  representativeAuthorityDetails: '',
-  phone: '',
-  email: '',
-};
+import type { RentalConstructorState } from '../domain/types';
 
 function TypeCard({
   checked,
@@ -60,10 +43,6 @@ export function GeneralSection({
   state: RentalConstructorState;
   onChange(patch: Partial<RentalConstructorState>): void;
 }) {
-  const legal = state.legalEntity ?? emptyLegalEntity;
-  const patchLegal = (patch: Partial<RentalLegalEntityDetails>) =>
-    onChange({ legalEntity: { ...legal, ...patch } });
-
   return (
     <section className="grid gap-5" aria-labelledby="constructor-general-title">
       <div>
@@ -91,116 +70,6 @@ export function GeneralSection({
           onClick={() => onChange({ counterpartyType: 'LEGAL_ENTITY' })}
         />
       </div>
-
-      {state.clientFullName ? (
-        <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-elevated)] p-3">
-          <span className="text-xs font-semibold tracking-wide text-[var(--color-text-secondary)] uppercase">
-            Контактное лицо
-          </span>
-          <b className="mt-1 block">{state.clientFullName}</b>
-          <span className="mt-1 block text-sm text-[var(--color-text-secondary)]">
-            {state.clientPhone ?? 'Телефон не указан'}
-          </span>
-        </div>
-      ) : null}
-
-      {state.counterpartyType === 'LEGAL_ENTITY' ? (
-        <div className="grid gap-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-elevated)] p-4 sm:grid-cols-2">
-          <Input
-            label="Полное наименование"
-            required
-            value={legal.fullName}
-            onChange={(event) => patchLegal({ fullName: event.currentTarget.value })}
-            className="sm:col-span-2"
-          />
-          <Input
-            label="Краткое наименование"
-            value={legal.shortName ?? ''}
-            onChange={(event) => patchLegal({ shortName: event.currentTarget.value })}
-          />
-          <Input
-            label="ИНН"
-            required
-            inputMode="numeric"
-            maxLength={10}
-            value={legal.inn}
-            onChange={(event) => patchLegal({ inn: event.currentTarget.value.replace(/\D/gu, '') })}
-          />
-          <Input
-            label="КПП"
-            required
-            inputMode="numeric"
-            maxLength={9}
-            value={legal.kpp}
-            onChange={(event) => patchLegal({ kpp: event.currentTarget.value.replace(/\D/gu, '') })}
-          />
-          <Input
-            label="ОГРН"
-            required
-            inputMode="numeric"
-            maxLength={13}
-            value={legal.ogrn}
-            onChange={(event) =>
-              patchLegal({ ogrn: event.currentTarget.value.replace(/\D/gu, '') })
-            }
-          />
-          <Input
-            label="Юридический адрес"
-            required
-            value={legal.legalAddress}
-            onChange={(event) => patchLegal({ legalAddress: event.currentTarget.value })}
-            className="sm:col-span-2"
-          />
-          <Input
-            label="Фактический адрес"
-            value={legal.actualAddress ?? ''}
-            onChange={(event) => patchLegal({ actualAddress: event.currentTarget.value })}
-            className="sm:col-span-2"
-          />
-          <Input
-            label="ФИО руководителя"
-            required
-            value={legal.directorName}
-            onChange={(event) => patchLegal({ directorName: event.currentTarget.value })}
-          />
-          <Select
-            label="Действует на основании"
-            value={legal.representativeAuthority}
-            onChange={(event) =>
-              patchLegal({
-                representativeAuthority: event.currentTarget
-                  .value as RentalLegalEntityDetails['representativeAuthority'],
-              })
-            }
-          >
-            <option value="CHARTER">Устава</option>
-            <option value="POWER_OF_ATTORNEY">Доверенности</option>
-          </Select>
-          {legal.representativeAuthority === 'POWER_OF_ATTORNEY' ? (
-            <Input
-              label="Номер и дата доверенности"
-              required
-              value={legal.representativeAuthorityDetails ?? ''}
-              onChange={(event) =>
-                patchLegal({ representativeAuthorityDetails: event.currentTarget.value })
-              }
-              className="sm:col-span-2"
-            />
-          ) : null}
-          <Input
-            label="Телефон организации"
-            type="tel"
-            value={legal.phone ?? ''}
-            onChange={(event) => patchLegal({ phone: event.currentTarget.value })}
-          />
-          <Input
-            label="E-mail организации"
-            type="email"
-            value={legal.email ?? ''}
-            onChange={(event) => patchLegal({ email: event.currentTarget.value })}
-          />
-        </div>
-      ) : null}
     </section>
   );
 }

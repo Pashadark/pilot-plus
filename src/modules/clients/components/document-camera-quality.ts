@@ -1,5 +1,5 @@
 export type DocumentFrameStatus =
-  'waiting' | 'too-dark' | 'too-bright' | 'not-aligned' | 'blurred' | 'ready';
+  'waiting' | 'too-dark' | 'too-bright' | 'not-aligned' | 'blurred' | 'reading' | 'ready';
 
 export type DocumentFrameQuality = {
   status: DocumentFrameStatus;
@@ -75,5 +75,6 @@ export const documentFrameMessages: Record<DocumentFrameStatus, string> = {
   'too-bright': 'Отодвиньте дальше',
   'not-aligned': 'Поднесите ближе',
   blurred: 'Не двигайте — наводим фокус',
+  reading: 'Читаем документ…',
   ready: 'Документ виден хорошо',
 };

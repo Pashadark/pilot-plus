@@ -72,6 +72,11 @@ describe('TermsSection', () => {
     expect(screen.getByLabelText('Скидка, %')).toBeTruthy();
     expect(screen.queryByLabelText(/Дополнительные услуги/)).toBeNull();
     expect(screen.getByText('5 400 ₽')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Поиск региона'), {
+      target: { value: 'Московская область' },
+    });
+    expect(screen.queryByLabelText('Москва')).toBeNull();
+    expect(screen.getByText('Выбрано: Москва')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Московская область'));
     expect(onChange).toHaveBeenCalledWith({
       territoryRegionCodes: ['77', '50'],

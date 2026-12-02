@@ -11,6 +11,7 @@ import { resolveRentalMileagePolicy } from '@/modules/rentals/domain/mileage-pol
 import { Input, Select, Textarea } from '@/shared/ui';
 
 import type { RentalConstructorState } from '../domain/types';
+import { TerritoryRegionPicker } from './TerritoryRegionPicker';
 
 function rubles(minor: number) {
   return `${Math.round(minor / 100)
@@ -150,43 +151,13 @@ export function TermsSection({
           onChange={(event) => onChange({ returnAddress: event.currentTarget.value })}
         />
       </div>
-      <fieldset className="grid gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-elevated)] p-4">
-        <legend className="px-1 text-sm font-semibold">Территория эксплуатации</legend>
-        <p className="text-xs text-[var(--color-text-secondary)]">
-          Выберите регионы — они попадут в договор и правила контроля геозоны.
-        </p>
-        <div className="grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
-          {regions.map((region) => {
-            const checked = (state.territoryRegionCodes ?? []).includes(region.code);
-            return (
-              <label
-                key={region.code}
-                className="flex min-h-10 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm"
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => {
-                    const current = state.territoryRegionCodes ?? [];
-                    const territoryRegionCodes = checked
-                      ? current.filter((code) => code !== region.code)
-                      : [...current, region.code];
-                    onChange({
-                      territoryRegionCodes,
-                      territory: regions
-                        .filter((item) => territoryRegionCodes.includes(item.code))
-                        .map((item) => item.name)
-                        .join(', '),
-                    });
-                  }}
-                  className="size-4 accent-[var(--color-primary)]"
-                />
-                {region.name}
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
+      <TerritoryRegionPicker
+        regions={regions}
+        selectedCodes={state.territoryRegionCodes ?? []}
+        onChange={(territoryRegionCodes, names) =>
+          onChange({ territoryRegionCodes, territory: names.join(', ') })
+        }
+      />
       <Textarea
         label="Особые условия"
         value={state.conditions ?? ''}

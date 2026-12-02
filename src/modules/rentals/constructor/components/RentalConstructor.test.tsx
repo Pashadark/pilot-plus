@@ -106,8 +106,24 @@ describe('RentalConstructor', () => {
 
     expect(screen.getByRole('heading', { name: 'Новый клиент и договор' })).toBeTruthy();
     expect(screen.getAllByTestId('constructor-section')).toHaveLength(7);
-    expect(screen.getAllByText('Щапова Анна Петровна').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /Общие данные/ })).toBeTruthy();
+    const general = screen.getByRole('heading', { name: 'Сторона договора' }).closest('section');
+    expect(general?.textContent).not.toContain('Щапова Анна Петровна');
+    expect(
+      screen.getByRole('radio', { name: /Физическое лицо/ }).getAttribute('aria-checked'),
+    ).toBe('false');
+  });
+
+  it('shows legal entity details and its representative only in the second step', () => {
+    render(<RentalConstructor bootstrap={bootstrap} />);
+
+    fireEvent.click(screen.getByRole('radio', { name: /Юридическое лицо/ }));
+    expect(screen.queryByLabelText('ИНН')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Клиент/ }));
+
+    expect(screen.getByRole('heading', { name: 'Юридическое лицо и представитель' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: /ИНН/ })).toBeTruthy();
+    expect(screen.getAllByText('Щапова Анна Петровна').length).toBeGreaterThan(0);
   });
 
   it('moves between sections without leaving the page and transfers focus', async () => {
@@ -147,6 +163,8 @@ describe('RentalConstructor', () => {
     });
     render(<RentalConstructor bootstrap={bootstrap} />);
 
+    fireEvent.click(screen.getByRole('radio', { name: /Физическое лицо/ }));
+
     fireEvent.click(screen.getByRole('button', { name: /Автомобиль/ }));
     fireEvent.click(screen.getByRole('button', { name: /Toyota Camry/ }));
     fireEvent.click(screen.getByRole('button', { name: /Условия аренды/ }));
@@ -169,6 +187,8 @@ describe('RentalConstructor', () => {
   it('opens the live contract preview in an accessible mobile dialog', () => {
     render(<RentalConstructor bootstrap={bootstrap} />);
 
+    fireEvent.click(screen.getByRole('radio', { name: /Физическое лицо/ }));
+
     fireEvent.click(screen.getByRole('button', { name: 'Открыть предпросмотр' }));
 
     expect(screen.getByRole('dialog', { name: 'Предварительный просмотр договора' })).toBeTruthy();
@@ -177,6 +197,7 @@ describe('RentalConstructor', () => {
 
   it('preserves form values after closing the mobile preview', () => {
     render(<RentalConstructor bootstrap={bootstrap} />);
+    fireEvent.click(screen.getByRole('radio', { name: /Физическое лицо/ }));
     fireEvent.click(screen.getByRole('button', { name: /Условия аренды/ }));
     const start = screen.getByLabelText('Начало аренды *') as HTMLInputElement;
     fireEvent.change(start, { target: { value: '2026-11-20T10:00' } });
@@ -189,6 +210,7 @@ describe('RentalConstructor', () => {
 
   it('keeps only non-file constructor fields in local recovery', async () => {
     render(<RentalConstructor bootstrap={bootstrap} />);
+    fireEvent.click(screen.getByRole('radio', { name: /Физическое лицо/ }));
 
     await waitFor(() => {
       expect(
@@ -217,6 +239,8 @@ describe('RentalConstructor', () => {
       documentVersion: 1,
     });
     render(<RentalConstructor bootstrap={bootstrap} />);
+
+    fireEvent.click(screen.getByRole('radio', { name: /Физическое лицо/ }));
 
     fireEvent.click(screen.getByRole('button', { name: /Автомобиль/ }));
     fireEvent.click(screen.getByRole('button', { name: /Toyota Camry/ }));

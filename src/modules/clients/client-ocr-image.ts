@@ -108,9 +108,15 @@ export async function createClientOcrImageCandidates(
  * The final scan still checks every rotation and extracts number-only crops.
  */
 export async function createClientOcrPreviewImage(bytes: Uint8Array, kind: ClientOcrDocumentKind) {
-  if (kind === 'PASSPORT_MAIN') return preprocessRussianPassportForOcr(bytes);
-  if (kind === 'DRIVER_LICENSE') return preprocessDriverLicenseForOcr(bytes);
-  return preprocessRegistrationForOcr(bytes);
+  void kind;
+  return sharp(bytes, { failOn: 'none' })
+    .rotate()
+    .resize({ width: 960, withoutEnlargement: true })
+    .grayscale()
+    .normalize()
+    .sharpen()
+    .png()
+    .toBuffer();
 }
 
 export async function createClientOcrNumberCandidates(

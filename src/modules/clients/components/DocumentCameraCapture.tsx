@@ -76,18 +76,24 @@ function canvasBlob(canvas: HTMLCanvasElement) {
   return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.84));
 }
 
+function hasAllRequiredFields(kind: ClientOcrDocumentKind, fields: ClientOcrFields) {
+  return liveOcrFields[kind].every(({ key }) => Boolean(fields[key]?.trim()));
+}
+
 export function DocumentCameraCapture({
   open,
   documentKind,
   onOpenChange,
   documentLabel,
   onCapture,
+  onScanComplete,
 }: {
   open: boolean;
   documentKind: ClientOcrDocumentKind;
   onOpenChange(open: boolean): void;
   documentLabel: string;
   onCapture(file: File): void;
+  onScanComplete?(elapsedMs: number): void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -98,6 +104,8 @@ export function DocumentCameraCapture({
   const [focusEnabled, setFocusEnabled] = useState(false);
   const [liveFields, setLiveFields] = useState<ClientOcrFields>({});
   const [liveOcrBusy, setLiveOcrBusy] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const elapsedMsRef = useRef(0);
   const guide = getDocumentCameraGuide(documentKind);
 
   useEffect(() => {
@@ -107,7 +115,10 @@ export function DocumentCameraCapture({
     let liveOcrInFlight = false;
     let liveOcrAttempts = 0;
     let lastLiveOcrAt = 0;
-    let ocrConfirmed = false;
+    let ocrComplete = false;
+    let recognizedFields: ClientOcrFields = {};
+    let lastQualityStatus: DocumentFrameStatus = 'waiting';
+    const scanStartedAt = Date.now();
     autoCaptureCommittedRef.current = false;
     void Promise.resolve().then(() => {
       if (!active) return;
@@ -115,6 +126,8 @@ export function DocumentCameraCapture({
       setFocusEnabled(false);
       setLiveFields({});
       setLiveOcrBusy(false);
+      elapsedMsRef.current = 0;
+      setElapsedMs(0);
     });
     const mediaDevices = navigator.mediaDevices;
     if (!mediaDevices?.getUserMedia) {
@@ -219,18 +232,25 @@ export function DocumentCameraCapture({
             });
             const result = (await response.json()) as { fields?: ClientOcrFields };
             if (!active || !response.ok || !result.fields) return;
-            if (Object.values(result.fields).some(Boolean)) {
-              ocrConfirmed = true;
-              setFrameStatus('ready');
+            const next = { ...recognizedFields };
+            const writable = next as Record<string, string | undefined>;
+            for (const [key, value] of Object.entries(result.fields ?? {})) {
+              if (value) writable[key] = value;
             }
-            setLiveFields((current) => {
-              const next = { ...current };
-              const writable = next as Record<string, string | undefined>;
-              for (const [key, value] of Object.entries(result.fields ?? {})) {
-                if (value) writable[key] = value;
-              }
-              return next;
-            });
+            recognizedFields = next;
+            ocrComplete = hasAllRequiredFields(documentKind, next);
+            if (ocrComplete) {
+              elapsedMsRef.current = Date.now() - scanStartedAt;
+              setElapsedMs(elapsedMsRef.current);
+            }
+            setLiveFields(next);
+            setFrameStatus(
+              lastQualityStatus === 'ready'
+                ? ocrComplete
+                  ? 'ready'
+                  : 'reading'
+                : lastQualityStatus,
+            );
           } catch {
             // Live recognition is best-effort; the captured photo still uses full OCR.
           } finally {
@@ -255,9 +275,15 @@ export function DocumentCameraCapture({
           const quality = analyzeDocumentFrame(
             context.getImageData(0, 0, canvas.width, canvas.height),
           );
+          lastQualityStatus = quality.status;
           const hardFailure = quality.status === 'too-dark' || quality.status === 'too-bright';
-          if (hardFailure) ocrConfirmed = false;
-          setFrameStatus(ocrConfirmed && !hardFailure ? 'ready' : quality.status);
+          if (!ocrComplete) {
+            elapsedMsRef.current = Date.now() - scanStartedAt;
+            setElapsedMs(elapsedMsRef.current);
+          }
+          setFrameStatus(
+            quality.status === 'ready' ? (ocrComplete ? 'ready' : 'reading') : quality.status,
+          );
           if (
             quality.status !== 'waiting' &&
             !hardFailure &&
@@ -312,16 +338,15 @@ export function DocumentCameraCapture({
           return;
         }
         onCapture(new File([blob], `document-${Date.now()}.jpg`, { type: 'image/jpeg' }));
+        onScanComplete?.(elapsedMsRef.current);
         onOpenChange(false);
       },
       'image/jpeg',
       0.92,
     );
-  }, [documentKind, onCapture, onOpenChange]);
+  }, [documentKind, onCapture, onOpenChange, onScanComplete]);
 
-  const allRequiredFieldsReady = liveOcrFields[documentKind].every(({ key }) =>
-    Boolean(liveFields[key]?.trim()),
-  );
+  const allRequiredFieldsReady = hasAllRequiredFields(documentKind, liveFields);
 
   useEffect(() => {
     if (
@@ -406,7 +431,7 @@ export function DocumentCameraCapture({
                     aria-hidden
                     data-ocr-highlight={key}
                     style={position}
-                    className="absolute h-[5%] rounded-sm border border-emerald-300/45 bg-emerald-300/25 shadow-[0_0_10px_rgba(110,231,183,.2)] transition-opacity duration-200"
+                    className="absolute h-[5%] rounded-sm bg-emerald-300/25 transition-opacity duration-200"
                   />
                 ) : null,
               )}
@@ -434,13 +459,14 @@ export function DocumentCameraCapture({
           data-testid="document-camera-fields"
           className="flex min-w-0 flex-col rounded-[var(--radius-panel)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-floating)] lg:max-h-[calc(100dvh-2rem)]"
         >
-          <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="mb-4 flex items-start justify-between gap-3">
             <h2 className="text-base font-semibold text-[var(--color-text-primary)]">
               Данные из камеры
             </h2>
-            <span className="text-xs text-[var(--color-text-secondary)]">
-              {liveOcrBusy ? 'Читаем…' : 'Зелёным — распознано'}
-            </span>
+            <div className="text-right text-xs text-[var(--color-text-secondary)]">
+              <span className="block">Время сканирования: {(elapsedMs / 1000).toFixed(1)} с</span>
+              <span className="mt-1 block">{liveOcrBusy ? 'Читаем…' : 'Зелёным — распознано'}</span>
+            </div>
           </div>
           <div className="grid min-h-0 flex-1 gap-2 overflow-y-auto pr-1">
             {liveOcrFields[documentKind].map(({ key, label }) => {
