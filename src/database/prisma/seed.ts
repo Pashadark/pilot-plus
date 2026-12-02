@@ -45,11 +45,10 @@ interface AdminSeedDatabase {
 
 interface FleetSeedDatabase {
   company: {
-    upsert(args: {
+    findUnique(args: {
       where: { slug: string };
-      create: DemoCompanyData;
-      update: Partial<Omit<DemoCompanyData, 'slug'>>;
-    }): Promise<{ id: string }>;
+    }): Promise<{ id: string; isDemo: boolean } | null>;
+    create(args: { data: DemoCompanyData }): Promise<{ id: string; isDemo: boolean }>;
   };
   companyMember: {
     upsert(args: {
@@ -444,11 +443,11 @@ export async function seedFleet(
   rows: readonly FleetImportRow[],
   imageRows: readonly VehicleImageManifestRow[] = [],
 ): Promise<{ companyId: string; vehicles: number; images: number }> {
-  const company = await database.company.upsert({
+  const existingCompany = await database.company.findUnique({
     where: { slug: demoCompanyData.slug },
-    create: demoCompanyData,
-    update: { isDemo: demoCompanyData.isDemo },
   });
+  const company =
+    existingCompany ?? (await database.company.create({ data: demoCompanyData }));
 
   await database.companyMember.upsert({
     where: { companyId_userId: { companyId: company.id, userId: adminUserId } },

@@ -8,8 +8,9 @@ import type { VehicleImageManifestRow } from './vehicle-images';
 
 const source = readFileSync(new URL('./data/fleet-source.txt', import.meta.url), 'utf8');
 
-function createFleetDatabase() {
-  const companies = new Map<string, { id: string; slug: string }>();
+function createFleetDatabase(existing?: { id: string; slug: string; isDemo: boolean }) {
+  const companies = new Map<string, { id: string; slug: string; isDemo: boolean }>();
+  if (existing) companies.set(existing.slug, existing);
   const memberships = new Map<string, { companyId: string; userId: string }>();
   const vehicles = new Map<string, Record<string, unknown>>();
   const vehicleImages = new Map<string, Record<string, unknown>>();
@@ -17,10 +18,7 @@ function createFleetDatabase() {
     create: Record<string, unknown>;
     update: Record<string, unknown>;
   }> = [];
-  const companyUpserts: Array<{
-    create: Record<string, unknown>;
-    update: Record<string, unknown>;
-  }> = [];
+  const companyCreates: Array<Record<string, unknown>> = [];
 
   return {
     companies,
@@ -28,20 +26,20 @@ function createFleetDatabase() {
     vehicles,
     vehicleImages,
     membershipUpserts,
-    companyUpserts,
+    companyCreates,
     database: {
       company: {
-        async upsert(args: {
-          where: { slug: string };
-          create: Record<string, unknown> & { slug: string };
-          update: Record<string, unknown>;
-        }) {
-          companyUpserts.push(args);
-          const company = companies.get(args.where.slug) ?? {
+        async findUnique(args: { where: { slug: string } }) {
+          return companies.get(args.where.slug) ?? null;
+        },
+        async create(args: { data: Record<string, unknown> & { slug: string } }) {
+          companyCreates.push(args.data);
+          const company = {
             id: 'pilot-demo-company',
-            slug: args.create.slug,
+            slug: args.data.slug,
+            isDemo: true,
           };
-          companies.set(args.where.slug, company);
+          companies.set(args.data.slug, company);
           return company;
         },
       },
@@ -111,7 +109,7 @@ describe('seed автопарка', () => {
     expect(fake.membershipUpserts[0]?.create.role).toBe('COMPANY_ADMIN');
     expect(fake.membershipUpserts[0]?.create.additionalPermissions).toEqual([]);
     expect(fake.membershipUpserts[0]?.update.role).toBe('COMPANY_ADMIN');
-    expect(fake.companyUpserts[0]?.create).toMatchObject({
+    expect(fake.companyCreates[0]).toMatchObject({
       name: 'DEMO ONLY ООО «Пилот Рент»',
       slug: 'pilot-demo',
       inn: '0000000000',
@@ -124,13 +122,30 @@ describe('seed автопарка', () => {
       email: 'office@pilot-demo.example.test',
       isDemo: true,
     });
-    expect(fake.companyUpserts[0]?.update).toEqual({ isDemo: true });
+    expect(fake.companyCreates).toHaveLength(1);
     expect(fake.vehicles.size).toBe(130);
     expect(fake.vehicles.get('fleet-001')).toMatchObject({
       companyId: 'pilot-demo-company',
       internalNumber: 'PLT-001',
       status: 'UNKNOWN',
       isDemoImport: true,
+    });
+  });
+
+  it('никогда не перезаписывает рабочую компанию с историческим demo-slug', async () => {
+    const fake = createFleetDatabase({
+      id: 'production-company',
+      slug: 'pilot-demo',
+      isDemo: false,
+    });
+
+    await seedFleet(fake.database, 'admin-user', []);
+
+    expect(fake.companyCreates).toEqual([]);
+    expect(fake.companies.get('pilot-demo')).toEqual({
+      id: 'production-company',
+      slug: 'pilot-demo',
+      isDemo: false,
     });
   });
 
