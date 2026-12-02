@@ -3,6 +3,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('./DocumentCameraCapture', () => ({ DocumentCameraCapture: () => null }));
+
 import { ClientDocumentAutofillDialog } from './ClientDocumentAutofillDialog';
 
 afterEach(() => {
@@ -43,24 +45,29 @@ describe('ClientDocumentAutofillDialog', () => {
 
     render(<ClientDocumentAutofillDialog open onOpenChange={vi.fn()} onApply={onApply} />);
 
-    expect(screen.getByLabelText('Основной разворот паспорта')).toBeTruthy();
-    expect(screen.getByLabelText('Страница с регистрацией')).toBeTruthy();
-    expect(screen.getByLabelText('Водительское удостоверение')).toBeTruthy();
-    expect(
-      (screen.getByRole('button', { name: 'Распознать и заполнить' }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
-
-    fireEvent.change(screen.getByLabelText('Основной разворот паспорта'), {
+    await screen.findByText('Шаг 1 из 3');
+    fireEvent.change(screen.getByLabelText('Запасная загрузка: Основной разворот паспорта'), {
       target: { files: selected(files.passportMain) },
     });
-    fireEvent.change(screen.getByLabelText('Страница с регистрацией'), {
+    fireEvent.click(screen.getByRole('button', { name: 'Всё верно, дальше' }));
+
+    await screen.findByText('Шаг 2 из 3');
+    fireEvent.change(screen.getByLabelText('Запасная загрузка: Страница с регистрацией'), {
       target: { files: selected(files.passportRegistration) },
     });
-    fireEvent.change(screen.getByLabelText('Водительское удостоверение'), {
+    fireEvent.click(screen.getByRole('button', { name: 'Всё верно, дальше' }));
+
+    await screen.findByText('Шаг 3 из 3');
+    fireEvent.change(screen.getByLabelText('Запасная загрузка: Водительское удостоверение'), {
       target: { files: selected(files.driverLicense) },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Распознать и заполнить' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Распознать документы' }));
+
+    const saveButton = await screen.findByRole('button', { name: 'Сохранить проверенные данные' });
+    expect((screen.getByLabelText('Адрес регистрации') as HTMLInputElement).value).toBe(
+      'Г. МОСКВА, УЛ. ТВЕРСКАЯ, Д. 1',
+    );
+    fireEvent.click(saveButton);
 
     await waitFor(() => expect(onApply).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -95,15 +102,21 @@ describe('ClientDocumentAutofillDialog', () => {
       }),
     );
     render(<ClientDocumentAutofillDialog open onOpenChange={onOpenChange} onApply={onApply} />);
-    for (const [label, file] of [
-      ['Основной разворот паспорта', image('passport.jpg')],
-      ['Страница с регистрацией', image('registration.jpg')],
-      ['Водительское удостоверение', image('licence.jpg')],
-    ] as const) {
-      fireEvent.change(screen.getByLabelText(label), { target: { files: selected(file) } });
-    }
-    fireEvent.click(screen.getByRole('button', { name: 'Распознать и заполнить' }));
+    await screen.findByText('Шаг 1 из 3');
+    fireEvent.change(screen.getByLabelText('Запасная загрузка: Основной разворот паспорта'), {
+      target: { files: selected(image('passport.jpg')) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Всё верно, дальше' }));
+    fireEvent.change(screen.getByLabelText('Запасная загрузка: Страница с регистрацией'), {
+      target: { files: selected(image('registration.jpg')) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Всё верно, дальше' }));
+    fireEvent.change(screen.getByLabelText('Запасная загрузка: Водительское удостоверение'), {
+      target: { files: selected(image('licence.jpg')) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Распознать документы' }));
 
+    fireEvent.click(await screen.findByRole('button', { name: 'Сохранить проверенные данные' }));
     await waitFor(() => expect(onApply).toHaveBeenCalledOnce());
     expect(onApply.mock.calls[0]?.[0]).toEqual({ lastName: 'ИВАНОВ' });
     expect(onOpenChange).toHaveBeenCalledWith(false);

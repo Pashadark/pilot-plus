@@ -3,37 +3,41 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { moscowLocalToUtc } from '@/modules/rentals/domain/calculate-rental';
+import {
+  calculateDiscountMinor,
+  calculateRental,
+  moscowLocalToUtc,
+} from '@/modules/rentals/domain/calculate-rental';
 import { Modal } from '@/shared/ui/Overlays';
 import { validateSection } from '../domain/flow';
 import type { RentalConstructorBootstrap } from '../server/bootstrap';
 import type { RentalConstructorSectionId, RentalConstructorState } from '../domain/types';
-import {
-  finalizeRentalConstructorAction,
-  saveConstructorDraftAction,
-} from '../server/actions';
+import { finalizeRentalConstructorAction, saveConstructorDraftAction } from '../server/actions';
 import { ContractPreview } from './ContractPreview';
 import { ConstructorFooter } from './ConstructorFooter';
 import { ConstructorSections } from './ConstructorSections';
 import { ClientSection } from './ClientSection';
 import { DocumentsSection } from './DocumentsSection';
 import { HandoverSection } from './HandoverSection';
+import { GeneralSection } from './GeneralSection';
 import { TermsSection } from './TermsSection';
 import { VehicleSection, vehicleSelectionStatus } from './VehicleSection';
 
 const recoveryFields = [
   'agreementType',
+  'counterpartyType',
+  'legalEntity',
   'clientId',
   'vehicleId',
   'startsAt',
   'endsAt',
   'dailyRateMinor',
-  'discountMinor',
-  'servicesMinor',
+  'discountPercent',
   'depositMinor',
   'pickupAddress',
   'returnAddress',
   'territory',
+  'territoryRegionCodes',
   'paymentTerms',
   'startMileageKm',
   'startFuelPercent',
@@ -43,9 +47,7 @@ const recoveryFields = [
 
 function recoverySnapshot(state: RentalConstructorState) {
   return Object.fromEntries(
-    recoveryFields.flatMap((field) =>
-      state[field] === undefined ? [] : [[field, state[field]]],
-    ),
+    recoveryFields.flatMap((field) => (state[field] === undefined ? [] : [[field, state[field]]])),
   );
 }
 
@@ -53,7 +55,9 @@ function hasRequiredDocuments(
   documents: RentalConstructorBootstrap['documentsByClientId'][string] = [],
 ) {
   const categories = new Set(
-    documents.filter((document) => document.status === 'CLEAN').map((document) => document.category),
+    documents
+      .filter((document) => document.status === 'CLEAN')
+      .map((document) => document.category),
   );
   return categories.has('PASSPORT') && categories.has('DRIVER_LICENSE');
 }
@@ -65,6 +69,7 @@ function draftFormData(state: RentalConstructorState, templateVersionId: string 
     !state.vehicleId ||
     !state.startsAt ||
     !state.endsAt ||
+    state.dailyRateMinor === undefined ||
     !templateVersionId
   ) {
     return null;
@@ -78,6 +83,16 @@ function draftFormData(state: RentalConstructorState, templateVersionId: string 
     return null;
   }
   const formData = new FormData();
+  const base = calculateRental({
+    startsAt: new Date(startsAt),
+    endsAt: new Date(endsAt),
+    dailyMinor: state.dailyRateMinor ?? 0,
+  });
+  const discountMinor = calculateDiscountMinor(
+    base.calculatedTotalMinor,
+    state.discountPercent ?? 0,
+  );
+  const regionNames = (state.territoryRegionCodes ?? []).map((code) => code).join(', ');
   const values: Record<string, string | number | undefined | null> = {
     companyId: state.companyId,
     clientId: state.clientId,
@@ -89,16 +104,20 @@ function draftFormData(state: RentalConstructorState, templateVersionId: string 
     startsAt,
     endsAt,
     dailyMinor: state.dailyRateMinor,
-    discountMinor: state.discountMinor ?? 0,
-    servicesMinor: state.servicesMinor ?? 0,
+    discountMinor,
+    discountPercent: state.discountPercent ?? 0,
+    servicesMinor: 0,
     depositMinor: state.depositMinor,
     pickupAddress: state.pickupAddress,
     returnAddress: state.returnAddress,
     startMileageKm: state.startMileageKm,
     startFuelPercent: state.startFuelPercent,
-    territory: state.territory,
+    territory: state.territory || regionNames,
+    territoryRegionCodes: JSON.stringify(state.territoryRegionCodes ?? []),
+    counterpartyType: state.counterpartyType,
+    legalEntity: state.legalEntity ? JSON.stringify(state.legalEntity) : '',
     paymentTerms: state.paymentTerms,
-    allowedDrivers: state.allowedDrivers,
+    allowedDrivers: JSON.stringify(state.allowedDrivers ?? []),
     conditions: state.conditions,
   };
   for (const [key, value] of Object.entries(values)) {
@@ -116,11 +135,13 @@ export function RentalConstructor({ bootstrap }: { bootstrap: RentalConstructorB
   const initialState = useMemo<RentalConstructorState>(
     () => ({
       agreementType: 'STANDARD',
+      counterpartyType: 'INDIVIDUAL',
       clientMode: 'existing',
       companyId: bootstrap.companyId,
       clientId: bootstrap.preferredClient?.id,
       clientFullName: bootstrap.preferredClient?.fullName,
       clientPhone: bootstrap.preferredClient?.phone,
+      clientUpdatedAt: bootstrap.preferredClient?.updatedAt,
       documentsReady: bootstrap.preferredClient
         ? hasRequiredDocuments(bootstrap.documentsByClientId[bootstrap.preferredClient.id])
         : false,
@@ -155,10 +176,9 @@ export function RentalConstructor({ bootstrap }: { bootstrap: RentalConstructorB
             next.clientId = client.id;
             next.clientFullName = client.fullName;
             next.clientPhone = client.phone;
+            next.clientUpdatedAt = client.updatedAt;
             next.clientMode = client.status === 'DRAFT' ? 'new' : 'existing';
-            next.documentsReady = hasRequiredDocuments(
-              bootstrap.documentsByClientId[client.id],
-            );
+            next.documentsReady = hasRequiredDocuments(bootstrap.documentsByClientId[client.id]);
           } else if (next.clientId) {
             next.clientId = undefined;
           }
@@ -188,6 +208,7 @@ export function RentalConstructor({ bootstrap }: { bootstrap: RentalConstructorB
         clientId: client.id,
         clientFullName: client.fullName,
         clientPhone: client.phone,
+        clientUpdatedAt: client.updatedAt,
         clientMode: client.status === 'DRAFT' ? 'new' : 'existing',
         documentsReady: hasRequiredDocuments(bootstrap.documentsByClientId[client.id]),
       }));
@@ -203,9 +224,7 @@ export function RentalConstructor({ bootstrap }: { bootstrap: RentalConstructorB
     (patch: Partial<RentalConstructorState>) => {
       setState((current) => {
         const next = { ...current, ...patch };
-        const selectedVehicle = bootstrap.vehicles.find(
-          (vehicle) => vehicle.id === next.vehicleId,
-        );
+        const selectedVehicle = bootstrap.vehicles.find((vehicle) => vehicle.id === next.vehicleId);
         if (selectedVehicle) {
           next.vehicleAvailable = vehicleSelectionStatus(
             selectedVehicle,
@@ -228,8 +247,7 @@ export function RentalConstructor({ bootstrap }: { bootstrap: RentalConstructorB
         startsAt: state.startsAt,
         endsAt: state.endsAt,
         dailyRateMinor: state.dailyRateMinor,
-        discountMinor: state.discountMinor,
-        servicesMinor: state.servicesMinor,
+        discountPercent: state.discountPercent,
         depositMinor: state.depositMinor,
         pickupAddress: state.pickupAddress,
         returnAddress: state.returnAddress,
@@ -248,12 +266,11 @@ export function RentalConstructor({ bootstrap }: { bootstrap: RentalConstructorB
       state.conditions,
       state.dailyRateMinor,
       state.depositMinor,
-      state.discountMinor,
+      state.discountPercent,
       state.endsAt,
       state.paymentTerms,
       state.pickupAddress,
       state.returnAddress,
-      state.servicesMinor,
       state.startFuelPercent,
       state.startMileageKm,
       state.startsAt,
@@ -353,7 +370,9 @@ export function RentalConstructor({ bootstrap }: { bootstrap: RentalConstructorB
       return (
         <DocumentsSection
           key={state.clientId ?? 'no-client'}
+          companyId={bootstrap.companyId}
           clientId={state.clientId}
+          clientUpdatedAt={state.clientUpdatedAt}
           clientName={state.clientFullName}
           documents={state.clientId ? (bootstrap.documentsByClientId[state.clientId] ?? []) : []}
           onReadinessChange={setDocumentsReady}
@@ -378,8 +397,17 @@ export function RentalConstructor({ bootstrap }: { bootstrap: RentalConstructorB
         />
       );
     }
+    if (activeSection === 'general') {
+      return <GeneralSection state={state} onChange={patchState} />;
+    }
     if (activeSection === 'terms') {
-      return <TermsSection state={state} onChange={patchState} />;
+      return (
+        <TermsSection
+          state={state}
+          regions={bootstrap.regions.length ? bootstrap.regions : undefined}
+          onChange={patchState}
+        />
+      );
     }
     if (activeSection === 'handover') {
       return <HandoverSection state={state} onChange={patchState} />;
@@ -422,9 +450,7 @@ export function RentalConstructor({ bootstrap }: { bootstrap: RentalConstructorB
     }
     return (
       <>
-        <h2 className="text-lg font-bold">
-          {activeSection === 'general' ? 'Общие данные' : 'Раздел в подготовке'}
-        </h2>
+        <h2 className="text-lg font-bold">Раздел в подготовке</h2>
         {state.clientFullName ? (
           <div className="mt-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-elevated)] p-3">
             <b>{state.clientFullName}</b>

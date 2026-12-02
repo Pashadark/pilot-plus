@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from 'react';
 import { FiCamera, FiCheckCircle, FiFileText } from 'react-icons/fi';
 
 import { uploadClientDocumentAction } from '@/modules/client-documents/actions';
+import { applyClientOcrReviewAction } from '@/modules/clients/actions';
 import { DocumentDropzone } from '@/modules/client-documents/components/DocumentDropzone';
 import type {
   ClientDocumentActionState,
@@ -23,7 +24,12 @@ const slots: readonly {
   title: string;
   required: boolean;
 }[] = [
-  { key: 'passportMain', category: 'PASSPORT', title: 'Паспорт — основной разворот', required: true },
+  {
+    key: 'passportMain',
+    category: 'PASSPORT',
+    title: 'Паспорт — основной разворот',
+    required: true,
+  },
   {
     key: 'passportRegistration',
     category: 'PASSPORT',
@@ -78,7 +84,9 @@ function provisionalDocument(
 }
 
 type DocumentsSectionProps = {
+  companyId: string;
   clientId?: string;
+  clientUpdatedAt?: string;
   clientName?: string;
   documents: readonly ClientDocumentListItem[];
   onReadinessChange(ready: boolean): void;
@@ -89,15 +97,14 @@ export function DocumentsSection(props: DocumentsSectionProps) {
     .map((document) => `${document.id}:${document.status}:${document.updatedAt}`)
     .join('|');
   return (
-    <DocumentsSectionContent
-      key={`${props.clientId ?? 'no-client'}:${revision}`}
-      {...props}
-    />
+    <DocumentsSectionContent key={`${props.clientId ?? 'no-client'}:${revision}`} {...props} />
   );
 }
 
 function DocumentsSectionContent({
+  companyId,
   clientId,
+  clientUpdatedAt,
   clientName,
   documents,
   onReadinessChange,
@@ -107,6 +114,7 @@ function DocumentsSectionContent({
   const [errors, setErrors] = useState<Partial<Record<SlotKey, string>>>({});
   const [uploading, setUploading] = useState<SlotKey | null>(null);
   const [autofillOpen, setAutofillOpen] = useState(false);
+  const [autofillMessage, setAutofillMessage] = useState('');
   const [, startTransition] = useTransition();
 
   const ready = useMemo(() => {
@@ -155,8 +163,25 @@ function DocumentsSectionContent({
     });
   }
 
-  function applyAutofill(_fields: Record<string, string>, nextFiles: ClientAutofillFiles) {
+  function applyAutofill(fields: Record<string, string>, nextFiles: ClientAutofillFiles) {
     setFiles(nextFiles);
+    if (!clientId || !companyId || !clientUpdatedAt) {
+      setAutofillMessage(
+        'Фото подготовлены. Сохраните нового клиента и повторите распознавание данных.',
+      );
+      return;
+    }
+    startTransition(async () => {
+      const payload = new FormData();
+      payload.set('clientId', clientId);
+      payload.set('companyId', companyId);
+      payload.set('expectedUpdatedAt', clientUpdatedAt);
+      for (const [name, value] of Object.entries(fields)) payload.set(name, value);
+      const result = await applyClientOcrReviewAction({ status: 'idle' }, payload);
+      setAutofillMessage(
+        result.status === 'idle' ? 'Данные документов обработаны.' : result.message,
+      );
+    });
   }
 
   return (
@@ -199,6 +224,14 @@ function DocumentsSectionContent({
           {ready ? 'Документы готовы' : `Документы для ${clientName ?? 'клиента'} ещё не готовы`}
         </div>
       )}
+      {autofillMessage ? (
+        <p
+          role="status"
+          className="rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] p-3 text-sm text-[var(--color-primary)]"
+        >
+          {autofillMessage}
+        </p>
+      ) : null}
 
       <div className="grid gap-3">
         {slots.map((slot) => {

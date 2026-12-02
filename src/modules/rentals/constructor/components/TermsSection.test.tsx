@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TermsSection } from './TermsSection';
@@ -17,8 +17,7 @@ describe('TermsSection', () => {
           startsAt: '2026-11-20T10:00',
           endsAt: '2026-11-22T10:00',
           dailyRateMinor: 300000,
-          discountMinor: 0,
-          servicesMinor: 0,
+          discountPercent: 0,
           depositMinor: 1500000,
         }}
         onChange={vi.fn()}
@@ -39,13 +38,44 @@ describe('TermsSection', () => {
           startsAt: '2026-11-20T10:00',
           endsAt: '2026-11-22T10:00',
           dailyRateMinor: 300000,
-          discountMinor: 0,
-          servicesMinor: 0,
+          discountPercent: 0,
         }}
         onChange={vi.fn()}
       />,
     );
 
     expect(screen.getByText('Без лимита для аренды с выкупом')).toBeTruthy();
+  });
+
+  it('uses a percent discount, removes additional services and offers territory choices', () => {
+    const onChange = vi.fn();
+    render(
+      <TermsSection
+        state={{
+          agreementType: 'STANDARD',
+          counterpartyType: 'INDIVIDUAL',
+          clientMode: 'existing',
+          startsAt: '2026-11-20T10:00',
+          endsAt: '2026-11-22T10:00',
+          dailyRateMinor: 300000,
+          discountPercent: 10,
+          territoryRegionCodes: ['77'],
+        }}
+        regions={[
+          { code: '77', name: 'Москва' },
+          { code: '50', name: 'Московская область' },
+        ]}
+        onChange={onChange}
+      />,
+    );
+
+    expect(screen.getByLabelText('Скидка, %')).toBeTruthy();
+    expect(screen.queryByLabelText(/Дополнительные услуги/)).toBeNull();
+    expect(screen.getByText('5 400 ₽')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Московская область'));
+    expect(onChange).toHaveBeenCalledWith({
+      territoryRegionCodes: ['77', '50'],
+      territory: 'Москва, Московская область',
+    });
   });
 });

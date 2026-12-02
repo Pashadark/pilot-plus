@@ -92,7 +92,10 @@ describe('client mutations', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getClientAccessMock.mockResolvedValue(dispatcherAccess);
-    repository.client.create.mockResolvedValue({ id: 'client-1' });
+    repository.client.create.mockResolvedValue({
+      id: 'client-1',
+      updatedAt: new Date('2026-08-04T12:00:00.000Z'),
+    });
     repository.client.updateMany.mockResolvedValue({ count: 1 });
     repository.companyMember.findMany.mockResolvedValue([]);
     repository.client.findFirst.mockResolvedValue({ companyId: 'c1' });
@@ -112,6 +115,7 @@ describe('client mutations', () => {
         id: 'client-1',
         fullName: 'Воронова Анна Сергеевна',
         phone: '79991234567',
+        updatedAt: '2026-08-04T12:00:00.000Z',
       },
     });
 
@@ -127,7 +131,7 @@ describe('client mutations', () => {
         driverCategories: [],
         status: 'VERIFYING',
       }),
-      select: { id: true },
+      select: { id: true, updatedAt: true },
     });
     expect(JSON.stringify(repository.client.create.mock.calls[0]?.[0])).not.toContain(
       '4510 123456',

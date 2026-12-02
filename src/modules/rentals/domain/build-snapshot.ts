@@ -163,7 +163,11 @@ export type RentalSnapshot = {
     returnFuelPercent?: string | number | null;
     territory?: string | null;
     paymentTerms?: string | null;
-    allowedDrivers?: string | null;
+    allowedDrivers?:
+      string | Array<{ fullName: string; licenseSeries: string; licenseNumber: string }> | null;
+    counterpartyType?: 'INDIVIDUAL' | 'LEGAL_ENTITY';
+    legalEntity?: Record<string, unknown> | null;
+    territoryRegionCodes?: string[];
     [key: string]: unknown;
   };
 };

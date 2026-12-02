@@ -9,6 +9,7 @@ export type ConstructorClientResult =
         fullName: string;
         phone: string | null;
         status: 'DRAFT';
+        updatedAt?: string;
       };
     }
   | {
@@ -75,9 +76,7 @@ export function saveConstructorDraftActionWith(
     formData: FormData,
   ): Promise<ConstructorDraftResult> {
     const rentalId = String(formData.get('rentalId') ?? '').trim();
-    const result = rentalId
-      ? await updateDraft(null, formData)
-      : await createDraft(null, formData);
+    const result = rentalId ? await updateDraft(null, formData) : await createDraft(null, formData);
     if (!result.ok) return { ok: false, code: result.code, message: result.message };
     if (!result.updatedAt || !result.calculation) {
       return {

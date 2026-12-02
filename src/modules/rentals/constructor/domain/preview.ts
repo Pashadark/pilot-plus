@@ -1,4 +1,8 @@
-import { calculateRental, moscowLocalToUtc } from '@/modules/rentals/domain/calculate-rental';
+import {
+  calculateDiscountMinor,
+  calculateRental,
+  moscowLocalToUtc,
+} from '@/modules/rentals/domain/calculate-rental';
 
 import type { RentalConstructorState } from './types';
 
@@ -17,12 +21,17 @@ const blank = (value: string | null | undefined) => value?.trim() || 'Не за�
 function totalMinor(state: RentalConstructorState) {
   if (!state.startsAt || !state.endsAt || state.dailyRateMinor === undefined) return null;
   try {
+    const base = calculateRental({
+      startsAt: moscowLocalToUtc(state.startsAt),
+      endsAt: moscowLocalToUtc(state.endsAt),
+      dailyMinor: state.dailyRateMinor,
+    });
     return calculateRental({
       startsAt: moscowLocalToUtc(state.startsAt),
       endsAt: moscowLocalToUtc(state.endsAt),
       dailyMinor: state.dailyRateMinor,
-      discountMinor: state.discountMinor ?? 0,
-      serviceMinor: state.servicesMinor ?? 0,
+      discountMinor: calculateDiscountMinor(base.calculatedTotalMinor, state.discountPercent ?? 0),
+      serviceMinor: 0,
     }).agreedTotalMinor;
   } catch {
     return null;

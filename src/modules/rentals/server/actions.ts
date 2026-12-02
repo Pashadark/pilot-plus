@@ -326,6 +326,16 @@ export async function weeklyInspectionRentalAction(
   }
 }
 
+function parsedJson<T>(formData: FormData, key: string, fallback: T): T {
+  const raw = String(formData.get(key) ?? '').trim();
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    throw new Error('VALIDATION');
+  }
+}
+
 function draftValues(formData: FormData) {
   const companyId = String(formData.get('companyId') ?? '').trim();
   const clientId = String(formData.get('clientId') ?? '').trim();
@@ -334,7 +344,69 @@ function draftValues(formData: FormData) {
   const startsAt = new Date(String(formData.get('startsAt') ?? ''));
   const endsAt = new Date(String(formData.get('endsAt') ?? ''));
   const discountMinor = Number(formData.get('discountMinor') ?? 0);
-  const servicesMinor = Number(formData.get('servicesMinor') ?? 0);
+  const discountPercentRaw = String(formData.get('discountPercent') ?? '').trim();
+  const discountPercent = discountPercentRaw ? Number(discountPercentRaw) : null;
+  if (
+    discountPercent !== null &&
+    (!Number.isInteger(discountPercent) || discountPercent < 0 || discountPercent > 20)
+  ) {
+    throw new Error('VALIDATION');
+  }
+  const servicesMinor = 0;
+  const counterpartyType =
+    formData.get('counterpartyType') === 'LEGAL_ENTITY' ? 'LEGAL_ENTITY' : 'INDIVIDUAL';
+  const legalEntity = parsedJson<Record<string, unknown> | null>(formData, 'legalEntity', null);
+  if (counterpartyType === 'LEGAL_ENTITY') {
+    const fullName = typeof legalEntity?.fullName === 'string' ? legalEntity.fullName.trim() : '';
+    const inn = typeof legalEntity?.inn === 'string' ? legalEntity.inn : '';
+    const kpp = typeof legalEntity?.kpp === 'string' ? legalEntity.kpp : '';
+    const ogrn = typeof legalEntity?.ogrn === 'string' ? legalEntity.ogrn : '';
+    const legalAddress =
+      typeof legalEntity?.legalAddress === 'string' ? legalEntity.legalAddress.trim() : '';
+    const directorName =
+      typeof legalEntity?.directorName === 'string' ? legalEntity.directorName.trim() : '';
+    const signingAuthority = legalEntity?.signingAuthority;
+    const powerOfAttorneyNumber =
+      typeof legalEntity?.powerOfAttorneyNumber === 'string'
+        ? legalEntity.powerOfAttorneyNumber.trim()
+        : '';
+    const powerOfAttorneyDate =
+      typeof legalEntity?.powerOfAttorneyDate === 'string'
+        ? legalEntity.powerOfAttorneyDate.trim()
+        : '';
+    if (
+      !fullName ||
+      !/^\d{10}$/u.test(inn) ||
+      !/^\d{9}$/u.test(kpp) ||
+      !/^\d{13}$/u.test(ogrn) ||
+      !legalAddress ||
+      !directorName ||
+      (signingAuthority !== 'CHARTER' && signingAuthority !== 'POWER_OF_ATTORNEY') ||
+      (signingAuthority === 'POWER_OF_ATTORNEY' &&
+        (!powerOfAttorneyNumber || !/^\d{4}-\d{2}-\d{2}$/u.test(powerOfAttorneyDate)))
+    ) {
+      throw new Error('VALIDATION');
+    }
+  }
+  const territoryRegionCodes = parsedJson<string[]>(formData, 'territoryRegionCodes', []);
+  if (
+    !Array.isArray(territoryRegionCodes) ||
+    territoryRegionCodes.some((code) => typeof code !== 'string')
+  ) {
+    throw new Error('VALIDATION');
+  }
+  const allowedDrivers = parsedJson<Array<Record<string, unknown>>>(formData, 'allowedDrivers', []);
+  if (
+    !Array.isArray(allowedDrivers) ||
+    allowedDrivers.some(
+      (driver) =>
+        typeof driver.fullName !== 'string' ||
+        !/^\d{4}$/u.test(String(driver.licenseSeries ?? '')) ||
+        !/^\d{6}$/u.test(String(driver.licenseNumber ?? '')),
+    )
+  ) {
+    throw new Error('VALIDATION');
+  }
   const agreementType: 'STANDARD' | 'LEASE_TO_OWN' =
     formData.get('agreementType') === 'LEASE_TO_OWN' ? 'LEASE_TO_OWN' : 'STANDARD';
   const issuance: Record<string, string | number | null> = Object.fromEntries(
@@ -347,7 +419,6 @@ function draftValues(formData: FormData) {
       'returnFuelPercent',
       'territory',
       'paymentTerms',
-      'allowedDrivers',
       'conditions',
       'depositMinor',
     ].map((key) => [key, String(formData.get(key) ?? '').trim() || null]),
@@ -366,9 +437,16 @@ function draftValues(formData: FormData) {
     startsAt,
     endsAt,
     discountMinor,
+    discountPercent,
     servicesMinor,
     agreementType,
-    issuance,
+    issuance: {
+      ...issuance,
+      counterpartyType,
+      legalEntity,
+      territoryRegionCodes,
+      allowedDrivers,
+    },
   };
 }
 
@@ -409,12 +487,21 @@ async function saveDraft(formData: FormData, rentalId?: string): Promise<RentalA
         }),
       ]);
       if (!client || !vehicle || !template) throw new Error('NOT_FOUND');
+      const baseCalculation = calculateRental({
+        startsAt: value.startsAt,
+        endsAt: value.endsAt,
+        dailyMinor: vehicle.dailyPriceMinor,
+      });
+      const effectiveDiscountMinor =
+        value.discountPercent === null
+          ? value.discountMinor
+          : Math.round((baseCalculation.calculatedTotalMinor * value.discountPercent) / 100);
       const calculation = calculateRental({
         startsAt: value.startsAt,
         endsAt: value.endsAt,
         dailyMinor: vehicle.dailyPriceMinor,
-        discountMinor: value.discountMinor,
-        serviceMinor: value.servicesMinor,
+        discountMinor: effectiveDiscountMinor,
+        serviceMinor: 0,
       });
       const data = {
         clientId: client.id,
@@ -440,8 +527,9 @@ async function saveDraft(formData: FormData, rentalId?: string): Promise<RentalA
           schemaVersion: 1,
           draft: true,
           agreementType: value.agreementType,
+          discountPercent: value.discountPercent,
           issuance: value.issuance,
-        },
+        } as Prisma.InputJsonValue,
       };
       let saved: { id: string; updatedAt: Date };
       if (rentalId) {

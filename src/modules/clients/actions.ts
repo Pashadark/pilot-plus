@@ -205,7 +205,7 @@ export async function createClientAction(
     const client = await prisma.$transaction(async (transaction) => {
       const created = await transaction.client.create({
         data: encryptedCreateData(parsed.data, access.user.id),
-        select: { id: true },
+        select: { id: true, updatedAt: true },
       });
       await audit(
         access,
@@ -231,6 +231,7 @@ export async function createClientAction(
           .filter(Boolean)
           .join(' '),
         phone: parsed.data.phone,
+        updatedAt: client.updatedAt.toISOString(),
       },
     };
   } catch (error) {
@@ -305,6 +306,8 @@ export async function applyClientOcrReviewAction(
   const lastName = formString(formData, 'lastName');
   const birthDate = formString(formData, 'birthDate');
   const passport = formString(formData, 'passport');
+  const registrationAddress = formString(formData, 'registrationAddress');
+  const registrationAddressReviewed = formData.has('registrationAddress');
   const driverLicense = formString(formData, 'driverLicense');
   const driverLicenseIssuedAt = formString(formData, 'driverLicenseIssuedAt');
   const driverLicenseExpiresAt = formString(formData, 'driverLicenseExpiresAt');
@@ -318,7 +321,7 @@ export async function applyClientOcrReviewAction(
   reviewed.set('additionalPhone', '');
   reviewed.set('email', '');
   reviewed.set('passport', passport);
-  reviewed.set('registrationAddress', '');
+  reviewed.set('registrationAddress', registrationAddress);
   reviewed.set('actualAddress', '');
   reviewed.set('driverLicense', driverLicense);
   reviewed.set('driverLicenseIssuedAt', driverLicenseIssuedAt);
@@ -335,6 +338,7 @@ export async function applyClientOcrReviewAction(
       'lastName',
       'birthDate',
       'passport',
+      ...(registrationAddressReviewed ? ['registrationAddress'] : []),
       'driverLicense',
       'driverLicenseIssuedAt',
       'driverLicenseExpiresAt',
@@ -359,6 +363,13 @@ export async function applyClientOcrReviewAction(
           passportIndex: parsed.data.passport
             ? blindIndex(parsed.data.passport, searchKey, normalizedDocument)
             : null,
+          ...(registrationAddressReviewed
+            ? {
+                registrationAddressEncrypted: parsed.data.registrationAddress
+                  ? encryptField(parsed.data.registrationAddress, encryptionKey)
+                  : null,
+              }
+            : {}),
           driverLicenseEncrypted: parsed.data.driverLicense
             ? encryptField(parsed.data.driverLicense, encryptionKey)
             : null,

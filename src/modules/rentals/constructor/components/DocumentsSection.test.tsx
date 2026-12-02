@@ -39,6 +39,7 @@ describe('DocumentsSection', () => {
   it('keeps uploads disabled until a client is selected', () => {
     render(
       <DocumentsSection
+        companyId="company-a"
         clientId={undefined}
         clientName={undefined}
         documents={[]}
@@ -47,15 +48,16 @@ describe('DocumentsSection', () => {
     );
 
     expect(screen.getByText('Сначала выберите или создайте клиента.')).toBeTruthy();
-    expect((screen.getByLabelText('Паспорт — основной разворот') as HTMLInputElement).disabled).toBe(
-      true,
-    );
+    expect(
+      (screen.getByLabelText('Паспорт — основной разворот') as HTMLInputElement).disabled,
+    ).toBe(true);
   });
 
   it('marks documents ready only when passport and driver license are clean', async () => {
     const readiness = vi.fn();
     const { rerender } = render(
       <DocumentsSection
+        companyId="company-a"
         clientId="client-1"
         clientName="Щапова Анна Петровна"
         documents={[document('passport', 'PASSPORT', 'CLEAN')]}
@@ -67,6 +69,7 @@ describe('DocumentsSection', () => {
 
     rerender(
       <DocumentsSection
+        companyId="company-a"
         clientId="client-1"
         clientName="Щапова Анна Петровна"
         documents={[

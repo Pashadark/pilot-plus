@@ -262,11 +262,22 @@ function dynamicDocumentXml(source: string, snapshot: RentalSnapshot, contractNu
   const startAt = dateTime(snapshot.rental.startsAt);
   const endAt = dateTime(snapshot.rental.endsAt);
   const days = rentalDays(snapshot);
-  const clientName = text(snapshot.client.fullName);
-  const clientBirthDate = text(snapshot.client.birthDate);
-  const clientPassport = text(snapshot.client.passport);
-  const clientRegistration = text(snapshot.client.registrationAddress);
-  const clientPhone = text(snapshot.client.phone);
+  const legalEntity =
+    snapshot.issuance?.counterpartyType === 'LEGAL_ENTITY' &&
+    snapshot.issuance.legalEntity &&
+    typeof snapshot.issuance.legalEntity === 'object'
+      ? snapshot.issuance.legalEntity
+      : null;
+  const legalText = (key: string) => text(legalEntity?.[key]);
+  const clientName = legalEntity ? legalText('fullName') : text(snapshot.client.fullName);
+  const clientBirthDate = legalEntity ? blank : text(snapshot.client.birthDate);
+  const clientPassport = legalEntity
+    ? `ИНН ${legalText('inn')}, КПП ${legalText('kpp')}, ОГРН ${legalText('ogrn')}`
+    : text(snapshot.client.passport);
+  const clientRegistration = legalEntity
+    ? legalText('legalAddress')
+    : text(snapshot.client.registrationAddress);
+  const clientPhone = legalEntity ? legalText('phone') : text(snapshot.client.phone);
   const clientLicence =
     [
       optionalText(snapshot.client.licenseNumber),
@@ -279,7 +290,14 @@ function dynamicDocumentXml(source: string, snapshot: RentalSnapshot, contractNu
     ]
       .filter(Boolean)
       .join(', ') || blank;
-  const allowedDrivers = text(snapshot.issuance?.allowedDrivers ?? clientName);
+  const allowedDrivers = Array.isArray(snapshot.issuance?.allowedDrivers)
+    ? snapshot.issuance.allowedDrivers
+        .map(
+          (driver) =>
+            `${driver.fullName}, водительское удостоверение ${driver.licenseSeries} ${driver.licenseNumber}`,
+        )
+        .join('; ')
+    : text(snapshot.issuance?.allowedDrivers ?? text(snapshot.client.fullName));
   const car = vehicleName(snapshot);
   const pickup = text(snapshot.issuance?.pickupAddress ?? snapshot.rental.pickupAddress);
   const returns = text(snapshot.issuance?.returnAddress ?? snapshot.rental.returnAddress);

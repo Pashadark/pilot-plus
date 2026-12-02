@@ -105,7 +105,7 @@ export type ClientActionState =
       status: 'success';
       message: string;
       clientId: string;
-      client?: { id: string; fullName: string; phone: string | null };
+      client?: { id: string; fullName: string; phone: string | null; updatedAt?: string };
     }
   | { status: 'error'; message: string; fieldErrors?: Record<string, string> };
 

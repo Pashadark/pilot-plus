@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { calculateRental, moscowLocalToUtc } from './calculate-rental';
+import { calculateDiscountMinor, calculateRental, moscowLocalToUtc } from './calculate-rental';
 
 describe('rental calculation', () => {
+  it('calculates a whole-contract discount by percent and caps it at 20%', () => {
+    expect(calculateDiscountMinor(600_000, 10)).toBe(60_000);
+    expect(calculateDiscountMinor(600_001, 20)).toBe(120_000);
+    expect(() => calculateDiscountMinor(600_000, 21)).toThrow('20');
+  });
   it('calculates paid 24-hour days from Moscow local timestamps as UTC instants', () => {
     const result = calculateRental({
       startsAt: moscowLocalToUtc('2026-08-12T12:00'),

@@ -2,7 +2,11 @@
 
 import { useMemo } from 'react';
 
-import { calculateRental, moscowLocalToUtc } from '@/modules/rentals/domain/calculate-rental';
+import {
+  calculateDiscountMinor,
+  calculateRental,
+  moscowLocalToUtc,
+} from '@/modules/rentals/domain/calculate-rental';
 import { resolveRentalMileagePolicy } from '@/modules/rentals/domain/mileage-policy';
 import { Input, Select, Textarea } from '@/shared/ui';
 
@@ -27,31 +31,38 @@ function minorValue(value: string) {
 
 export function TermsSection({
   state,
+  regions = [
+    { code: '77', name: 'Москва' },
+    { code: '50', name: 'Московская область' },
+  ],
   onChange,
 }: {
   state: RentalConstructorState;
+  regions?: readonly { code: string; name: string }[];
   onChange(patch: Partial<RentalConstructorState>): void;
 }) {
   const calculation = useMemo(() => {
     if (!state.startsAt || !state.endsAt || state.dailyRateMinor === undefined) return null;
     try {
+      const base = calculateRental({
+        startsAt: moscowLocalToUtc(state.startsAt),
+        endsAt: moscowLocalToUtc(state.endsAt),
+        dailyMinor: state.dailyRateMinor,
+      });
       return calculateRental({
         startsAt: moscowLocalToUtc(state.startsAt),
         endsAt: moscowLocalToUtc(state.endsAt),
         dailyMinor: state.dailyRateMinor,
-        discountMinor: state.discountMinor ?? 0,
-        serviceMinor: state.servicesMinor ?? 0,
+        discountMinor: calculateDiscountMinor(
+          base.calculatedTotalMinor,
+          state.discountPercent ?? 0,
+        ),
+        serviceMinor: 0,
       });
     } catch {
       return null;
     }
-  }, [
-    state.dailyRateMinor,
-    state.discountMinor,
-    state.endsAt,
-    state.servicesMinor,
-    state.startsAt,
-  ]);
+  }, [state.dailyRateMinor, state.discountPercent, state.endsAt, state.startsAt]);
   const mileage = calculation
     ? resolveRentalMileagePolicy({
         agreementType: state.agreementType,
@@ -76,7 +87,9 @@ export function TermsSection({
           label="Тип договора"
           value={state.agreementType}
           onChange={(event) =>
-            onChange({ agreementType: event.currentTarget.value as RentalConstructorState['agreementType'] })
+            onChange({
+              agreementType: event.currentTarget.value as RentalConstructorState['agreementType'],
+            })
           }
         >
           <option value="STANDARD">Обычная аренда</option>
@@ -105,20 +118,18 @@ export function TermsSection({
           required
         />
         <Input
-          label="Скидка, ₽"
+          label="Скидка, %"
           type="number"
           min="0"
+          max="20"
           step="1"
-          value={rubleInput(state.discountMinor)}
-          onChange={(event) => onChange({ discountMinor: minorValue(event.currentTarget.value) })}
-        />
-        <Input
-          label="Дополнительные услуги, ₽"
-          type="number"
-          min="0"
-          step="1"
-          value={rubleInput(state.servicesMinor)}
-          onChange={(event) => onChange({ servicesMinor: minorValue(event.currentTarget.value) })}
+          value={state.discountPercent ?? 0}
+          onChange={(event) => {
+            const value = Number(event.currentTarget.value);
+            onChange({
+              discountPercent: Number.isInteger(value) ? Math.min(20, Math.max(0, value)) : 0,
+            });
+          }}
         />
         <Input
           label="Залог, ₽"
@@ -127,12 +138,6 @@ export function TermsSection({
           step="1"
           value={rubleInput(state.depositMinor)}
           onChange={(event) => onChange({ depositMinor: minorValue(event.currentTarget.value) })}
-        />
-        <Input
-          label="Территория эксплуатации"
-          value={state.territory ?? ''}
-          onChange={(event) => onChange({ territory: event.currentTarget.value })}
-          placeholder="Москва, Московская область"
         />
         <Input
           label="Место выдачи"
@@ -145,6 +150,43 @@ export function TermsSection({
           onChange={(event) => onChange({ returnAddress: event.currentTarget.value })}
         />
       </div>
+      <fieldset className="grid gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-elevated)] p-4">
+        <legend className="px-1 text-sm font-semibold">Территория эксплуатации</legend>
+        <p className="text-xs text-[var(--color-text-secondary)]">
+          Выберите регионы — они попадут в договор и правила контроля геозоны.
+        </p>
+        <div className="grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+          {regions.map((region) => {
+            const checked = (state.territoryRegionCodes ?? []).includes(region.code);
+            return (
+              <label
+                key={region.code}
+                className="flex min-h-10 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm"
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => {
+                    const current = state.territoryRegionCodes ?? [];
+                    const territoryRegionCodes = checked
+                      ? current.filter((code) => code !== region.code)
+                      : [...current, region.code];
+                    onChange({
+                      territoryRegionCodes,
+                      territory: regions
+                        .filter((item) => territoryRegionCodes.includes(item.code))
+                        .map((item) => item.name)
+                        .join(', '),
+                    });
+                  }}
+                  className="size-4 accent-[var(--color-primary)]"
+                />
+                {region.name}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
       <Textarea
         label="Особые условия"
         value={state.conditions ?? ''}

@@ -13,8 +13,7 @@ const state: RentalConstructorState = {
   startsAt: '2026-11-20T10:00',
   endsAt: '2026-11-22T10:00',
   dailyRateMinor: 300000,
-  discountMinor: 0,
-  servicesMinor: 0,
+  discountPercent: 0,
 };
 
 describe('buildContractPreview', () => {

@@ -260,6 +260,42 @@ describe('generateRentalDocx', () => {
     expect(xml).not.toContain('Допущенные водителиИван Иванов');
   });
 
+  it('renders a legal counterparty and structured allowed drivers', async () => {
+    const legalSnapshot = {
+      ...snapshot,
+      issuance: {
+        counterpartyType: 'LEGAL_ENTITY' as const,
+        legalEntity: {
+          fullName: 'ООО «Ромашка»',
+          inn: '7701234567',
+          kpp: '770101001',
+          ogrn: '1027700000000',
+          legalAddress: 'Москва, ул. Правды, д. 1',
+          phone: '+7 495 000-00-00',
+        },
+        allowedDrivers: [
+          {
+            fullName: 'Петров Пётр Петрович',
+            licenseSeries: '7701',
+            licenseNumber: '123456',
+          },
+        ],
+      },
+    };
+    const xml = visibleText(
+      documentXml(
+        await generateRentalDocx(legalSnapshot, {
+          contractNumber: 'ME-2026-LEGAL',
+          templateVersion: 'legal-content-v1',
+        }),
+      ),
+    );
+
+    expect(xml).toContain('ООО «Ромашка»');
+    expect(xml).toContain('ИНН 7701234567, КПП 770101001, ОГРН 1027700000000');
+    expect(xml).toContain('Петров Пётр Петрович, водительское удостоверение 7701 123456');
+  });
+
   it('renders every absent optional snapshot value as an em dash', async () => {
     const sparse = {
       ...snapshot,

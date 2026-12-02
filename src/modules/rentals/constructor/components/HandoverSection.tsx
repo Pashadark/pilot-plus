@@ -1,8 +1,8 @@
 'use client';
 
-import { FiAlertCircle, FiCheckCircle } from 'react-icons/fi';
+import { FiAlertCircle, FiCheckCircle, FiPlus, FiTrash2 } from 'react-icons/fi';
 
-import { Input, Select, Textarea } from '@/shared/ui';
+import { Button, Input, Select, Textarea } from '@/shared/ui';
 
 import type { RentalConstructorState } from '../domain/types';
 
@@ -41,6 +41,13 @@ export function HandoverSection({
   state: RentalConstructorState;
   onChange(patch: Partial<RentalConstructorState>): void;
 }) {
+  const drivers = state.allowedDrivers ?? [];
+  const updateDriver = (index: number, patch: Partial<(typeof drivers)[number]>) =>
+    onChange({
+      allowedDrivers: drivers.map((driver, driverIndex) =>
+        driverIndex === index ? { ...driver, ...patch } : driver,
+      ),
+    });
   return (
     <section className="grid gap-5" aria-labelledby="constructor-handover-title">
       <div>
@@ -72,23 +79,93 @@ export function HandoverSection({
           value={state.startFuelPercent ?? ''}
           onChange={(event) => onChange({ startFuelPercent: integer(event.currentTarget.value) })}
         />
-        <Input
-          label="Место выдачи"
-          value={state.pickupAddress ?? ''}
-          onChange={(event) => onChange({ pickupAddress: event.currentTarget.value })}
-        />
-        <Input
-          label="Место возврата"
-          value={state.returnAddress ?? ''}
-          onChange={(event) => onChange({ returnAddress: event.currentTarget.value })}
-        />
       </div>
 
-      <Textarea
-        label="Допущенные водители"
-        value={state.allowedDrivers ?? ''}
-        onChange={(event) => onChange({ allowedDrivers: event.currentTarget.value })}
-      />
+      <fieldset className="grid gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <legend className="font-semibold">Допущенные водители</legend>
+            <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+              ФИО, серия из 4 цифр и номер удостоверения из 6 цифр.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="soft"
+            size="sm"
+            leadingIcon={<FiPlus aria-hidden />}
+            onClick={() =>
+              onChange({
+                allowedDrivers: [
+                  ...drivers,
+                  { fullName: '', licenseSeries: '', licenseNumber: '' },
+                ],
+              })
+            }
+          >
+            Добавить водителя
+          </Button>
+        </div>
+        {drivers.length ? (
+          <div className="grid gap-3">
+            {drivers.map((driver, index) => (
+              <div
+                key={index}
+                className="grid gap-3 rounded-[var(--radius-sm)] bg-[var(--color-elevated)] p-3 sm:grid-cols-[minmax(12rem,1fr)_8rem_10rem_auto]"
+              >
+                <Input
+                  label={`ФИО водителя ${index + 1}`}
+                  value={driver.fullName}
+                  onChange={(event) => updateDriver(index, { fullName: event.currentTarget.value })}
+                />
+                <Input
+                  label="Серия прав"
+                  inputMode="numeric"
+                  maxLength={4}
+                  pattern="\d{4}"
+                  value={driver.licenseSeries}
+                  onChange={(event) =>
+                    updateDriver(index, {
+                      licenseSeries: event.currentTarget.value.replace(/\D/gu, '').slice(0, 4),
+                    })
+                  }
+                />
+                <Input
+                  label="Номер прав"
+                  inputMode="numeric"
+                  maxLength={6}
+                  pattern="\d{6}"
+                  value={driver.licenseNumber}
+                  onChange={(event) =>
+                    updateDriver(index, {
+                      licenseNumber: event.currentTarget.value.replace(/\D/gu, '').slice(0, 6),
+                    })
+                  }
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Удалить водителя ${index + 1}`}
+                  leadingIcon={<FiTrash2 aria-hidden />}
+                  onClick={() =>
+                    onChange({
+                      allowedDrivers: drivers.filter((_, driverIndex) => driverIndex !== index),
+                    })
+                  }
+                  className="self-end"
+                >
+                  Удалить
+                </Button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-[var(--color-text-secondary)]">
+            Дополнительные водители не указаны.
+          </p>
+        )}
+      </fieldset>
       <Textarea
         label="Состояние и замечания при выдаче"
         value={state.conditions ?? ''}
@@ -123,8 +200,7 @@ export function HandoverSection({
             value={state.paymentMethod ?? 'OTHER'}
             onChange={(event) =>
               onChange({
-                paymentMethod: event.currentTarget
-                  .value as RentalConstructorState['paymentMethod'],
+                paymentMethod: event.currentTarget.value as RentalConstructorState['paymentMethod'],
               })
             }
           >

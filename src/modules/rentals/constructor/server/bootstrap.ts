@@ -3,7 +3,11 @@ import 'server-only';
 import { prisma } from '@/database/prisma/client';
 import type { ClientDocumentListItem } from '@/modules/client-documents/types';
 import type { ClientAccess } from '@/modules/clients/access';
-import { getClientById, getClientCompanyOptions, getClients } from '@/modules/clients/server/queries';
+import {
+  getClientById,
+  getClientCompanyOptions,
+  getClients,
+} from '@/modules/clients/server/queries';
 import { listRentalDraftVehicleOptions } from '@/modules/rentals/server/draft-vehicle-options';
 
 export type RentalConstructorClientOption = {
@@ -12,6 +16,7 @@ export type RentalConstructorClientOption = {
   fullName: string;
   phone: string | null;
   status: string;
+  updatedAt?: string;
 };
 
 export type RentalConstructorCompanyOption = { id: string; name: string };
@@ -30,10 +35,7 @@ type PreferredOptions = {
 type BootstrapDependencies = {
   listCompanies(access: ClientAccess): Promise<RentalConstructorCompanyOption[]>;
   listClients(access: ClientAccess, companyId: string): Promise<RentalConstructorClientOption[]>;
-  getClient(
-    access: ClientAccess,
-    clientId: string,
-  ): Promise<RentalConstructorClientOption | null>;
+  getClient(access: ClientAccess, clientId: string): Promise<RentalConstructorClientOption | null>;
   listVehicles(companyId: string): Promise<RentalConstructorVehicleOption[]>;
   getTemplate(companyId: string): Promise<{ id: string } | null>;
   getCompany(companyId: string): Promise<RentalConstructorCompany | null>;
@@ -41,6 +43,7 @@ type BootstrapDependencies = {
     companyId: string,
     clientIds: readonly string[],
   ): Promise<Array<ClientDocumentListItem & { clientId: string }>>;
+  listRegions?(): Promise<Array<{ code: string; name: string }>>;
 };
 
 function scopedAccess(access: ClientAccess, companyId: string): ClientAccess {
@@ -52,12 +55,10 @@ export function createRentalConstructorBootstrap(dependencies: BootstrapDependen
     const companies = await dependencies.listCompanies(access);
     if (companies.length === 0) throw new Error('Нет доступной компании для нового договора.');
 
-    const preferredAllowed = companies.some(
-      (company) => company.id === options.preferredCompanyId,
-    );
+    const preferredAllowed = companies.some((company) => company.id === options.preferredCompanyId);
     const companyId = preferredAllowed ? (options.preferredCompanyId as string) : companies[0].id;
     const tenantAccess = scopedAccess(access, companyId);
-    const [clients, vehicles, template, preferredClient, company] = await Promise.all([
+    const [clients, vehicles, template, preferredClient, company, regions] = await Promise.all([
       dependencies.listClients(tenantAccess, companyId),
       dependencies.listVehicles(companyId),
       dependencies.getTemplate(companyId),
@@ -65,6 +66,7 @@ export function createRentalConstructorBootstrap(dependencies: BootstrapDependen
         ? dependencies.getClient(tenantAccess, options.preferredClientId)
         : Promise.resolve(null),
       dependencies.getCompany(companyId),
+      dependencies.listRegions?.() ?? Promise.resolve([]),
     ]);
     if (!company) throw new Error('Компания нового договора недоступна.');
     const scopedClients = clients.filter((client) => client.companyId === companyId);
@@ -101,8 +103,8 @@ export function createRentalConstructorBootstrap(dependencies: BootstrapDependen
       clients: scopedClients,
       vehicles,
       documentsByClientId,
-      preferredClient:
-        preferredClient?.companyId === companyId ? preferredClient : null,
+      preferredClient: preferredClient?.companyId === companyId ? preferredClient : null,
+      regions,
     };
   };
 }
@@ -117,6 +119,7 @@ const getBootstrap = createRentalConstructorBootstrap({
       fullName: client.fullName,
       phone: client.phone,
       status: client.status,
+      updatedAt: client.updatedAt,
     }));
   },
   getClient: async (access, clientId) => {
@@ -128,6 +131,7 @@ const getBootstrap = createRentalConstructorBootstrap({
           fullName: client.fullName,
           phone: client.phone,
           status: client.status,
+          updatedAt: client.updatedAt,
         }
       : null;
   },
@@ -172,6 +176,13 @@ const getBootstrap = createRentalConstructorBootstrap({
       createdAt: document.createdAt.toISOString(),
       updatedAt: document.updatedAt.toISOString(),
     }));
+  },
+  listRegions: async () => {
+    const regions = await prisma.russianRegion.findMany({
+      select: { code: true, nameRu: true },
+      orderBy: { nameRu: 'asc' },
+    });
+    return regions.map((region) => ({ code: region.code, name: region.nameRu }));
   },
 });
 

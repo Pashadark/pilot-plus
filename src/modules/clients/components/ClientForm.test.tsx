@@ -106,7 +106,7 @@ describe('ClientForm', () => {
     const draft = screen.getByRole('button', { name: 'Сохранить черновик' });
     expect(draft.getAttribute('name')).toBe('intent');
     expect(draft.getAttribute('value')).toBe('draft');
-    expect(screen.getByRole('button', { name: 'Автозаполнение по документам' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Сканировать документы' })).toBeTruthy();
   });
 
   it('принимает паспорт, права и фотографию до создания карточки', () => {
@@ -212,7 +212,7 @@ describe('ClientForm', () => {
     render(<ClientForm companies={[{ id: 'company-1', name: 'СУПА ПРО' }]} />);
     await reachFinalStep();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Автозаполнение по документам' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сканировать документы' }));
     fireEvent.click(screen.getByRole('button', { name: 'Применить распознанные данные' }));
 
     expect((screen.getByLabelText('Серия паспорта') as HTMLInputElement).value).toBe('4518');

@@ -49,4 +49,25 @@ describe('rental constructor flow', () => {
       ]),
     );
   });
+
+  it('validates legal entity requisites before moving on', () => {
+    const state: RentalConstructorState = {
+      ...empty,
+      companyId: 'company-a',
+      counterpartyType: 'LEGAL_ENTITY',
+      legalEntity: {
+        fullName: 'ООО «Ромашка»',
+        inn: '7701234567',
+        kpp: '770101001',
+        ogrn: '1027700000000',
+        legalAddress: 'Москва',
+        directorName: 'Иванов Иван Иванович',
+        representativeAuthority: 'CHARTER',
+      },
+    };
+    expect(validateSection(state, 'general')).toEqual([]);
+    expect(
+      validateSection({ ...state, legalEntity: { ...state.legalEntity!, inn: '123' } }, 'general'),
+    ).toContain('ИНН юридического лица должен содержать 10 цифр.');
+  });
 });

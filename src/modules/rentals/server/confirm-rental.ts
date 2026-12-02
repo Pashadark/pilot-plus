@@ -23,6 +23,10 @@ type ConfirmationTransaction = {
   contractTemplateVersion: { findFirst(args: unknown): Promise<Record<string, unknown> | null> };
   clientDocument: { findMany(args: unknown): Promise<Array<Record<string, unknown>>> };
   rentalNumberCounter: { upsert(args: unknown): Promise<{ nextValue: number }> };
+  rentalDriver?: {
+    deleteMany(args: unknown): Promise<unknown>;
+    createMany(args: unknown): Promise<unknown>;
+  };
   companyMember?: { findFirst(args: unknown): Promise<{ id: string } | null> };
   user?: { findFirst(args: unknown): Promise<{ id: string } | null> };
   auditLog: { create(args: unknown): Promise<unknown> };
@@ -91,6 +95,41 @@ function draftIssuance(snapshot: unknown) {
       throw new Error('Показатели выдачи и возврата некорректны.');
     return parsed;
   };
+  const allowedDrivers = (() => {
+    const value = source.allowedDrivers;
+    if (typeof value === 'string') return string('allowedDrivers', 1000);
+    if (!Array.isArray(value)) return undefined;
+    return value.map((entry) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        throw new Error('Данные допущенных водителей некорректны.');
+      }
+      const driver = entry as Record<string, unknown>;
+      const fullName = text(driver.fullName).trim();
+      const licenseSeries = text(driver.licenseSeries).trim();
+      const licenseNumber = text(driver.licenseNumber).trim();
+      if (
+        !fullName ||
+        fullName.length > 200 ||
+        !/^\d{4}$/u.test(licenseSeries) ||
+        !/^\d{6}$/u.test(licenseNumber)
+      ) {
+        throw new Error('Данные допущенных водителей некорректны.');
+      }
+      return { fullName, licenseSeries, licenseNumber };
+    });
+  })();
+  const counterpartyType =
+    source.counterpartyType === 'LEGAL_ENTITY' ? 'LEGAL_ENTITY' : 'INDIVIDUAL';
+  const legalEntity =
+    counterpartyType === 'LEGAL_ENTITY' &&
+    source.legalEntity &&
+    typeof source.legalEntity === 'object' &&
+    !Array.isArray(source.legalEntity)
+      ? structuredClone(source.legalEntity as Record<string, unknown>)
+      : undefined;
+  const territoryRegionCodes = Array.isArray(source.territoryRegionCodes)
+    ? source.territoryRegionCodes.filter((code): code is string => typeof code === 'string')
+    : [];
   return {
     pickupAddress: string('pickupAddress'),
     returnAddress: string('returnAddress'),
@@ -101,7 +140,10 @@ function draftIssuance(snapshot: unknown) {
     returnFuelPercent: integer('returnFuelPercent', 100),
     territory: string('territory'),
     paymentTerms: string('paymentTerms'),
-    allowedDrivers: string('allowedDrivers', 1000),
+    allowedDrivers,
+    counterpartyType,
+    legalEntity,
+    territoryRegionCodes,
     depositMinor: integer('depositMinor', Number.MAX_SAFE_INTEGER),
   };
 }
@@ -504,6 +546,21 @@ export function createRentalConfirmation(
         },
         select: { id: true },
       });
+      if (transaction.rentalDriver && Array.isArray(issuance.allowedDrivers)) {
+        await transaction.rentalDriver.deleteMany({
+          where: { companyId: input.companyId, rentalId: input.rentalId },
+        });
+        if (issuance.allowedDrivers.length) {
+          await transaction.rentalDriver.createMany({
+            data: issuance.allowedDrivers.map((driver, sortOrder) => ({
+              companyId: input.companyId,
+              rentalId: input.rentalId,
+              sortOrder,
+              snapshot: driver,
+            })),
+          });
+        }
+      }
       if (actor)
         await transaction.auditLog.create({
           data: {

@@ -414,7 +414,7 @@ export function ClientForm({
                   disabled={pending}
                   onClick={() => setAutofillOpen(true)}
                 >
-                  Автозаполнение по документам
+                  Сканировать документы
                 </Button>
                 {step === 0 ? (
                   <Button

@@ -33,6 +33,14 @@ export function moscowLocalToUtc(value: string): Date {
   return date;
 }
 
+export function calculateDiscountMinor(baseMinor: number, percent: number): number {
+  const base = safeMoney(baseMinor, 'Базовая стоимость');
+  if (!Number.isInteger(percent) || percent < 0 || percent > 20) {
+    throw new Error('Скидка должна быть целым числом от 0 до 20%.');
+  }
+  return Math.round((base * percent) / 100);
+}
+
 export function calculateRental(input: RentalCalculationInput): RentalCalculation {
   const startsAt = validDate(input.startsAt);
   const endsAt = validDate(input.endsAt);

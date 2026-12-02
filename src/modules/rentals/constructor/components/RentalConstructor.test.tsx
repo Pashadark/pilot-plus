@@ -36,6 +36,10 @@ const bootstrap = {
   userId: 'user-a',
   companies: [{ id: 'company-a', name: 'СУПА ПРО Москва' }],
   templateVersionId: 'template-a',
+  regions: [
+    { code: '77', name: 'Москва' },
+    { code: '50', name: 'Московская область' },
+  ],
   clients: [
     {
       id: 'client-a',
@@ -188,15 +192,11 @@ describe('RentalConstructor', () => {
 
     await waitFor(() => {
       expect(
-        window.localStorage.getItem(
-          'supa-pro:rental-constructor:v1:company-a:user-a',
-        ),
+        window.localStorage.getItem('supa-pro:rental-constructor:v1:company-a:user-a'),
       ).toBeTruthy();
     });
 
-    const saved = window.localStorage.getItem(
-      'supa-pro:rental-constructor:v1:company-a:user-a',
-    );
+    const saved = window.localStorage.getItem('supa-pro:rental-constructor:v1:company-a:user-a');
     expect(saved).toContain('client-a');
     expect(saved).not.toContain('Щапова');
     expect(saved).not.toContain('+7 950');
