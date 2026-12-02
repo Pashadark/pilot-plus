@@ -46,7 +46,7 @@ describe('ClientDocumentAutofillDialog', () => {
     render(<ClientDocumentAutofillDialog open onOpenChange={vi.fn()} onApply={onApply} />);
 
     await screen.findByText('Шаг 1 из 3');
-    fireEvent.change(screen.getByLabelText('Запасная загрузка: Основной разворот паспорта'), {
+    fireEvent.change(screen.getByLabelText('Запасная загрузка: Главная страница паспорта'), {
       target: { files: selected(files.passportMain) },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Всё верно, дальше' }));
@@ -103,7 +103,7 @@ describe('ClientDocumentAutofillDialog', () => {
     );
     render(<ClientDocumentAutofillDialog open onOpenChange={onOpenChange} onApply={onApply} />);
     await screen.findByText('Шаг 1 из 3');
-    fireEvent.change(screen.getByLabelText('Запасная загрузка: Основной разворот паспорта'), {
+    fireEvent.change(screen.getByLabelText('Запасная загрузка: Главная страница паспорта'), {
       target: { files: selected(image('passport.jpg')) },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Всё верно, дальше' }));

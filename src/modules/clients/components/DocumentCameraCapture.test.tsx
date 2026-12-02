@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DocumentCameraCapture } from './DocumentCameraCapture';
@@ -43,10 +43,19 @@ describe('DocumentCameraCapture', () => {
 
     await waitFor(() => expect(getUserMedia).toHaveBeenCalledOnce());
     expect(getUserMedia).toHaveBeenCalledWith({
-      video: { facingMode: 'environment', width: { ideal: 1920 } },
+      video: {
+        facingMode: 'environment',
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+        frameRate: { ideal: 30, max: 30 },
+      },
       audio: false,
     });
-    expect(screen.getByText('Наведите камеру на документ')).toBeTruthy();
+    expect(screen.getByText('Поместите документ в рамку')).toBeTruthy();
+    const guide = screen.getByTestId('document-camera-guide');
+    expect(guide.getAttribute('data-document-orientation')).toBe('portrait');
+    expect(guide.className).toContain('border-slate-400');
+    expect(within(guide).getByText('Поместите документ в рамку')).toBeTruthy();
     expect(view.container.querySelector('video')?.srcObject).toBe(stream);
     await waitFor(() =>
       expect(applyConstraints).toHaveBeenCalledWith({
@@ -56,6 +65,35 @@ describe('DocumentCameraCapture', () => {
 
     view.unmount();
     expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it('оставляет водительское удостоверение в горизонтальной рамке', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const videoTrack = { stop: vi.fn(), getCapabilities: () => ({}), applyConstraints: vi.fn() };
+    const stream = {
+      getTracks: () => [videoTrack],
+      getVideoTracks: () => [videoTrack],
+    } as unknown as MediaStream;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockResolvedValue(stream) },
+    });
+
+    render(
+      <DocumentCameraCapture
+        open
+        documentKind="DRIVER_LICENSE"
+        onOpenChange={vi.fn()}
+        documentLabel="Водительское удостоверение"
+        onCapture={vi.fn()}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('document-camera-guide').getAttribute('data-document-orientation'),
+      ).toBe('landscape'),
+    );
   });
 
   it('перекрашивает рамку в зелёный, когда документ резкий и заполняет кадр', async () => {
@@ -117,7 +155,7 @@ describe('DocumentCameraCapture', () => {
   it('подсвечивает бледно-зелёным строки, уже прочитанные из живого кадра', async () => {
     const data = new Uint8ClampedArray(240 * 180 * 4);
     for (let index = 0; index < data.length; index += 4) {
-      const luminance = (index / 4) % 2 === 0 ? 70 : 190;
+      const luminance = 130;
       data[index] = luminance;
       data[index + 1] = luminance;
       data[index + 2] = luminance;
@@ -169,5 +207,6 @@ describe('DocumentCameraCapture', () => {
     const recognized = await screen.findByText('ИВАНОВ', {}, { timeout: 4_000 });
     expect(recognized.closest('[data-live-ocr-field]')?.className).toContain('bg-emerald-500/15');
     expect(screen.getByText('Фамилия')).toBeTruthy();
+    expect(screen.getByTestId('document-camera-guide').className).toContain('border-emerald-400');
   });
 });

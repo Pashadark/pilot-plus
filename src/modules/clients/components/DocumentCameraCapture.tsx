@@ -11,6 +11,7 @@ import {
   documentFrameMessages,
   type DocumentFrameStatus,
 } from './document-camera-quality';
+import { getDocumentCameraGuide, getDocumentCameraSourceRect } from './document-camera-guide';
 
 type FocusCapabilities = MediaTrackCapabilities & { focusMode?: string[] };
 type FocusConstraint = MediaTrackConstraintSet & { focusMode: string };
@@ -56,6 +57,7 @@ export function DocumentCameraCapture({
   onCapture(file: File): void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const focusTrackRef = useRef<MediaStreamTrack | null>(null);
   const focusModesRef = useRef<string[]>([]);
@@ -65,6 +67,7 @@ export function DocumentCameraCapture({
   const [focusEnabled, setFocusEnabled] = useState(false);
   const [liveFields, setLiveFields] = useState<ClientOcrFields>({});
   const [liveOcrBusy, setLiveOcrBusy] = useState(false);
+  const guide = getDocumentCameraGuide(documentKind);
 
   useEffect(() => {
     if (!open) return;
@@ -73,6 +76,7 @@ export function DocumentCameraCapture({
     let liveOcrInFlight = false;
     let liveOcrAttempts = 0;
     let lastLiveOcrAt = 0;
+    let ocrConfirmed = false;
     void Promise.resolve().then(() => {
       if (!active) return;
       setFrameStatus('waiting');
@@ -91,7 +95,15 @@ export function DocumentCameraCapture({
       };
     }
     void mediaDevices
-      .getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } }, audio: false })
+      .getUserMedia({
+        video: {
+          facingMode: 'environment',
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          frameRate: { ideal: 30, max: 30 },
+        },
+        audio: false,
+      })
       .then((stream) => {
         if (!active) {
           stream.getTracks().forEach((track) => track.stop());
@@ -129,8 +141,16 @@ export function DocumentCameraCapture({
 
         const canvas = document.createElement('canvas');
         canvas.width = 240;
-        canvas.height = 180;
+        canvas.height = Math.round(canvas.width / guide.aspectRatio);
         const context = canvas.getContext('2d', { willReadFrequently: true });
+        const sourceRect = () =>
+          getDocumentCameraSourceRect({
+            kind: documentKind,
+            videoWidth: video?.videoWidth || 1,
+            videoHeight: video?.videoHeight || 1,
+            viewportWidth: viewportRef.current?.clientWidth || 800,
+            viewportHeight: viewportRef.current?.clientHeight || 600,
+          });
         const recognizeLiveFrame = async () => {
           if (
             !active ||
@@ -147,18 +167,17 @@ export function DocumentCameraCapture({
           setLiveOcrBusy(true);
           try {
             const preview = document.createElement('canvas');
-            const sourceWidth = video.videoWidth * 0.82;
-            const sourceHeight = video.videoHeight * 0.82;
-            preview.width = Math.min(1280, Math.round(sourceWidth));
-            preview.height = Math.round(preview.width * (sourceHeight / sourceWidth));
+            const crop = sourceRect();
+            preview.width = Math.min(1280, Math.round(crop.width));
+            preview.height = Math.round(preview.width * (crop.height / crop.width));
             preview
               .getContext('2d')
               ?.drawImage(
                 video,
-                video.videoWidth * 0.09,
-                video.videoHeight * 0.09,
-                sourceWidth,
-                sourceHeight,
+                crop.x,
+                crop.y,
+                crop.width,
+                crop.height,
                 0,
                 0,
                 preview.width,
@@ -176,6 +195,10 @@ export function DocumentCameraCapture({
             });
             const result = (await response.json()) as { fields?: ClientOcrFields };
             if (!active || !response.ok || !result.fields) return;
+            if (Object.values(result.fields).some(Boolean)) {
+              ocrConfirmed = true;
+              setFrameStatus('ready');
+            }
             setLiveFields((current) => {
               const next = { ...current };
               const writable = next as Record<string, string | undefined>;
@@ -193,16 +216,13 @@ export function DocumentCameraCapture({
         };
         qualityTimer = window.setInterval(() => {
           if (!active || !context || !video?.videoWidth || !video.videoHeight) return;
-          const sourceX = video.videoWidth * 0.09;
-          const sourceY = video.videoHeight * 0.09;
-          const sourceWidth = video.videoWidth * 0.82;
-          const sourceHeight = video.videoHeight * 0.82;
+          const crop = sourceRect();
           context.drawImage(
             video,
-            sourceX,
-            sourceY,
-            sourceWidth,
-            sourceHeight,
+            crop.x,
+            crop.y,
+            crop.width,
+            crop.height,
             0,
             0,
             canvas.width,
@@ -211,8 +231,10 @@ export function DocumentCameraCapture({
           const quality = analyzeDocumentFrame(
             context.getImageData(0, 0, canvas.width, canvas.height),
           );
-          setFrameStatus(quality.status);
-          if (quality.status === 'ready' && Date.now() - lastLiveOcrAt >= 2_200) {
+          const hardFailure = quality.status === 'too-dark' || quality.status === 'too-bright';
+          if (hardFailure) ocrConfirmed = false;
+          setFrameStatus(ocrConfirmed && !hardFailure ? 'ready' : quality.status);
+          if (quality.status !== 'waiting' && !hardFailure && Date.now() - lastLiveOcrAt >= 2_200) {
             void recognizeLiveFrame();
           }
         }, 450);
@@ -226,7 +248,7 @@ export function DocumentCameraCapture({
       focusTrackRef.current = null;
       focusModesRef.current = [];
     };
-  }, [documentKind, open]);
+  }, [documentKind, guide.aspectRatio, open]);
 
   const requestFocus = () => {
     const track = focusTrackRef.current;
@@ -241,10 +263,29 @@ export function DocumentCameraCapture({
   const capture = () => {
     const video = videoRef.current;
     if (!video?.videoWidth || !video.videoHeight) return;
+    const crop = getDocumentCameraSourceRect({
+      kind: documentKind,
+      videoWidth: video.videoWidth,
+      videoHeight: video.videoHeight,
+      viewportWidth: viewportRef.current?.clientWidth || 800,
+      viewportHeight: viewportRef.current?.clientHeight || 600,
+    });
     const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext('2d')?.drawImage(video, 0, 0);
+    canvas.width = Math.round(crop.width);
+    canvas.height = Math.round(crop.height);
+    canvas
+      .getContext('2d')
+      ?.drawImage(
+        video,
+        crop.x,
+        crop.y,
+        crop.width,
+        crop.height,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+      );
     canvas.toBlob(
       (blob) => {
         if (!blob) return;
@@ -290,20 +331,35 @@ export function DocumentCameraCapture({
         </div>
       }
     >
-      <div className="relative aspect-[4/3] overflow-hidden rounded-[var(--radius-md)] bg-black">
+      <div
+        ref={viewportRef}
+        className="relative aspect-[4/3] overflow-hidden rounded-[var(--radius-md)] bg-black"
+      >
         <video ref={videoRef} autoPlay playsInline muted className="size-full object-cover" />
         <div
           data-testid="document-camera-guide"
           data-frame-status={frameStatus}
-          className={`pointer-events-none absolute inset-[9%] rounded-xl border-[3px] transition-colors duration-200 ${
-            frameStatus === 'ready'
-              ? 'border-emerald-400 shadow-[0_0_0_999px_rgba(0,0,0,.38),0_0_24px_rgba(52,211,153,.65)]'
-              : 'border-red-500 shadow-[0_0_0_999px_rgba(0,0,0,.48),0_0_24px_rgba(239,68,68,.55)]'
+          data-document-orientation={guide.orientation}
+          style={
+            guide.orientation === 'portrait'
+              ? { height: `${guide.sizeFraction * 100}%`, aspectRatio: String(guide.aspectRatio) }
+              : { width: `${guide.sizeFraction * 100}%`, aspectRatio: String(guide.aspectRatio) }
+          }
+          className={`pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border-[3px] shadow-[0_0_0_999px_rgba(0,0,0,.48)] transition-colors duration-200 ${
+            frameStatus === 'waiting'
+              ? 'border-slate-400'
+              : frameStatus === 'ready'
+                ? 'border-emerald-400'
+                : 'border-red-500'
           }`}
         >
           <span
-            className={`absolute top-3 left-3 rounded-full px-3 py-1.5 text-xs font-semibold text-white shadow-sm ${
-              frameStatus === 'ready' ? 'bg-emerald-600/90' : 'bg-red-600/90'
+            className={`absolute bottom-3 left-1/2 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-full px-3 py-1.5 text-center text-xs font-semibold text-white shadow-sm ${
+              frameStatus === 'waiting'
+                ? 'bg-slate-700/90'
+                : frameStatus === 'ready'
+                  ? 'bg-emerald-600/90'
+                  : 'bg-red-600/90'
             }`}
           >
             {documentFrameMessages[frameStatus]}

@@ -23,7 +23,7 @@ const documents: readonly {
   kind: ClientOcrDocumentKind;
   label: string;
 }[] = [
-  { key: 'passportMain', kind: 'PASSPORT_MAIN', label: 'Основной разворот паспорта' },
+  { key: 'passportMain', kind: 'PASSPORT_MAIN', label: 'Главная страница паспорта' },
   {
     key: 'passportRegistration',
     kind: 'PASSPORT_REGISTRATION',

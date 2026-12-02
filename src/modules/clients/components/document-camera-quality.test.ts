@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { analyzeDocumentFrame } from './document-camera-quality';
+import { analyzeDocumentFrame, documentFrameMessages } from './document-camera-quality';
 
 function frame(width: number, height: number, luminanceAt: (x: number, y: number) => number) {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -18,6 +18,13 @@ function frame(width: number, height: number, luminanceAt: (x: number, y: number
 }
 
 describe('analyzeDocumentFrame', () => {
+  it('даёт короткие подсказки для расстояния и фокуса прямо в камере', () => {
+    expect(documentFrameMessages.waiting).toBe('Поместите документ в рамку');
+    expect(documentFrameMessages['not-aligned']).toContain('Поднесите ближе');
+    expect(documentFrameMessages['too-bright']).toContain('Отодвиньте');
+    expect(documentFrameMessages.blurred).toContain('Не двигайте');
+  });
+
   it('помечает резкий документ, заполняющий все четыре части рамки, как готовый', () => {
     const image = frame(40, 30, (x, y) => ((x + y) % 2 === 0 ? 70 : 190));
 

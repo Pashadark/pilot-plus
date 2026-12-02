@@ -70,10 +70,10 @@ export function analyzeDocumentFrame(frame: Frame): DocumentFrameQuality {
 }
 
 export const documentFrameMessages: Record<DocumentFrameStatus, string> = {
-  waiting: 'Наведите камеру на документ',
-  'too-dark': 'Недостаточно света',
-  'too-bright': 'Уберите блики с документа',
-  'not-aligned': 'Покажите документ целиком внутри рамки',
-  blurred: 'Кадр размыт — подождите фокусировки',
+  waiting: 'Поместите документ в рамку',
+  'too-dark': 'Добавьте света',
+  'too-bright': 'Отодвиньте документ и уберите блик',
+  'not-aligned': 'Поднесите ближе и держите ровно',
+  blurred: 'Не двигайте — наводим фокус',
   ready: 'Документ виден хорошо',
 };
