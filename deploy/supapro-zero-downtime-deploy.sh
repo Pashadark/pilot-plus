@@ -11,6 +11,7 @@ build_env=/etc/supapro-build.env
 maintenance_dir=/opt/pilot-plus/maintenance
 maintenance_page="$maintenance_dir/index.html"
 maintenance_flag=/run/supapro-maintenance.flag
+site_status_image_dir=/opt/pilot-plus/shared/site-status-images
 site_notifier=/usr/local/sbin/supapro-site-status
 DRAIN_SECONDS=${DRAIN_SECONDS:-130}
 
@@ -74,6 +75,15 @@ disable_maintenance() {
     rm -f "$maintenance_flag"
     maintenance_enabled=0
   fi
+}
+
+install_site_status_images() {
+  install -d -o root -g root -m 0700 "$site_status_image_dir"
+  install -o root -g root -m 0644 \
+    "$release/public/bot-events/v1/site-updating.png" \
+    "$release/public/bot-events/v1/site-down.png" \
+    "$release/public/bot-events/v1/site-restored.png" \
+    "$site_status_image_dir/"
 }
 
 stop_active_web_for_build() {
@@ -143,6 +153,7 @@ set +a
 export NEXT_DEPLOYMENT_ID=${SUPAPRO_DEPLOYMENT_ID:-$(basename "$release")}
 export NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=3072}
 
+install_site_status_images
 enable_maintenance
 notify_site updating
 stop_active_web_for_build

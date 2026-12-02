@@ -118,9 +118,13 @@ describe('Next deployment versioning', () => {
     expect(deploy).toContain('SUPAPRO_SKIP_BUILD');
     expect(deploy).toContain('maintenance_dir=/opt/pilot-plus/maintenance');
     expect(deploy).toContain('maintenance_flag=/run/supapro-maintenance.flag');
+    expect(deploy).toContain(
+      'site_status_image_dir=/opt/pilot-plus/shared/site-status-images',
+    );
     expect(deploy).toContain('site_notifier=/usr/local/sbin/supapro-site-status');
     expect(deploy).toContain('enable_maintenance()');
     expect(deploy).toContain('disable_maintenance()');
+    expect(deploy).toContain('install_site_status_images()');
     expect(deploy).toContain('notify_site()');
     expect(deploy).toContain('notify_site updating');
     expect(deploy).toContain('notify_site recovered');
@@ -133,6 +137,9 @@ describe('Next deployment versioning', () => {
     expect(deploy).toContain('rm -f "$maintenance_flag"');
     expect(deploy.lastIndexOf('enable_maintenance')).toBeLessThan(
       deploy.indexOf('npx prisma generate'),
+    );
+    expect(deploy.lastIndexOf('install_site_status_images')).toBeLessThan(
+      deploy.indexOf('notify_site updating'),
     );
     expect(deploy.lastIndexOf('stop_active_web_for_build')).toBeLessThan(
       deploy.indexOf('npx prisma generate'),
