@@ -306,7 +306,7 @@ export function DocumentCameraCapture({
       }}
       title={`Сфотографировать: ${documentLabel}`}
       description="Расположите документ целиком внутри рамки, без бликов и обрезанных углов."
-      className="max-w-3xl"
+      className="max-h-[calc(100dvh-2rem)] max-w-6xl overflow-y-auto"
       footer={
         <div className="flex justify-end gap-2">
           {focusAvailable ? (
@@ -332,81 +332,101 @@ export function DocumentCameraCapture({
       }
     >
       <div
-        ref={viewportRef}
-        className="relative aspect-[4/3] overflow-hidden rounded-[var(--radius-md)] bg-black"
+        data-testid="document-camera-layout"
+        className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)] lg:items-start"
       >
-        <video ref={videoRef} autoPlay playsInline muted className="size-full object-cover" />
-        <div
-          data-testid="document-camera-guide"
-          data-frame-status={frameStatus}
-          data-document-orientation={guide.orientation}
-          style={
-            guide.orientation === 'portrait'
-              ? { height: `${guide.sizeFraction * 100}%`, aspectRatio: String(guide.aspectRatio) }
-              : { width: `${guide.sizeFraction * 100}%`, aspectRatio: String(guide.aspectRatio) }
-          }
-          className={`pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border-[3px] shadow-[0_0_0_999px_rgba(0,0,0,.48)] transition-colors duration-200 ${
-            frameStatus === 'waiting'
-              ? 'border-slate-400'
-              : frameStatus === 'ready'
-                ? 'border-emerald-400'
-                : 'border-red-500'
-          }`}
-        >
-          <span
-            className={`absolute bottom-3 left-1/2 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-full px-3 py-1.5 text-center text-xs font-semibold text-white shadow-sm ${
-              frameStatus === 'waiting'
-                ? 'bg-slate-700/90'
-                : frameStatus === 'ready'
-                  ? 'bg-emerald-600/90'
-                  : 'bg-red-600/90'
-            }`}
+        <div>
+          <div
+            ref={viewportRef}
+            className="relative aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-md)] bg-black"
           >
-            {documentFrameMessages[frameStatus]}
-          </span>
-        </div>
-      </div>
-      <p className="mt-3 text-sm text-[var(--color-text-secondary)]">
-        {focusEnabled
-          ? 'Непрерывный автофокус камеры включён.'
-          : focusAvailable
-            ? 'Камера поддерживает фокусировку — при необходимости нажмите «Навести фокус».'
-            : 'Эта камера не позволяет браузеру управлять фокусом. Держите документ неподвижно и немного измените расстояние.'}
-      </p>
-      <div className="mt-4">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <p className="text-sm font-semibold text-[var(--color-text-primary)]">Данные из камеры</p>
-          <span className="text-xs text-[var(--color-text-secondary)]">
-            {liveOcrBusy ? 'Читаем документ…' : 'Зелёным — уже распознано'}
-          </span>
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {liveOcrFields[documentKind].map(({ key, label }) => {
-            const value = liveFields[key];
-            return (
-              <div
-                key={key}
-                data-live-ocr-field
-                className={`rounded-[var(--radius-sm)] border px-3 py-2 transition-colors duration-200 ${
-                  value
-                    ? 'border-emerald-500/35 bg-emerald-500/15 text-[var(--color-text-primary)]'
-                    : 'border-[var(--color-border)] bg-[var(--color-surface-muted)] text-[var(--color-text-secondary)]'
+            <video ref={videoRef} autoPlay playsInline muted className="size-full object-cover" />
+            <div
+              data-testid="document-camera-guide"
+              data-frame-status={frameStatus}
+              data-document-orientation={guide.orientation}
+              style={
+                guide.orientation === 'portrait'
+                  ? {
+                      height: `${guide.sizeFraction * 100}%`,
+                      aspectRatio: String(guide.aspectRatio),
+                    }
+                  : {
+                      width: `${guide.sizeFraction * 100}%`,
+                      aspectRatio: String(guide.aspectRatio),
+                    }
+              }
+              className={`pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border-[3px] shadow-[0_0_0_999px_rgba(0,0,0,.48)] transition-colors duration-200 ${
+                frameStatus === 'waiting'
+                  ? 'border-slate-400'
+                  : frameStatus === 'ready'
+                    ? 'border-emerald-400'
+                    : 'border-red-500'
+              }`}
+            >
+              <span
+                className={`absolute bottom-3 left-1/2 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-full px-3 py-1.5 text-center text-xs font-semibold text-white shadow-sm ${
+                  frameStatus === 'waiting'
+                    ? 'bg-slate-700/90'
+                    : frameStatus === 'ready'
+                      ? 'bg-emerald-600/90'
+                      : 'bg-red-600/90'
                 }`}
               >
-                <span className="block text-[11px] font-semibold tracking-wide uppercase">
-                  {label}
-                </span>
-                <span className="mt-0.5 block min-h-5 text-sm font-medium">{value || 'Ищем…'}</span>
-              </div>
-            );
-          })}
+                {documentFrameMessages[frameStatus]}
+              </span>
+            </div>
+          </div>
+          <p className="mt-3 text-sm text-[var(--color-text-secondary)]">
+            {focusEnabled
+              ? 'Непрерывный автофокус камеры включён.'
+              : focusAvailable
+                ? 'Камера поддерживает фокусировку — при необходимости нажмите «Навести фокус».'
+                : 'Эта камера не позволяет браузеру управлять фокусом. Держите документ неподвижно и немного измените расстояние.'}
+          </p>
+          {error ? (
+            <p role="alert" className="mt-3 text-sm text-[var(--color-danger)]">
+              {error}
+            </p>
+          ) : null}
         </div>
+        <aside
+          data-testid="document-camera-fields"
+          className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-3 lg:max-h-[calc(100dvh-13rem)] lg:overflow-y-auto"
+        >
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <p className="text-sm font-semibold text-[var(--color-text-primary)]">
+              Данные из камеры
+            </p>
+            <span className="text-xs text-[var(--color-text-secondary)]">
+              {liveOcrBusy ? 'Читаем…' : 'Зелёным — распознано'}
+            </span>
+          </div>
+          <div className="grid gap-2">
+            {liveOcrFields[documentKind].map(({ key, label }) => {
+              const value = liveFields[key];
+              return (
+                <div
+                  key={key}
+                  data-live-ocr-field
+                  className={`rounded-[var(--radius-sm)] border px-3 py-2 transition-colors duration-200 ${
+                    value
+                      ? 'border-emerald-500/35 bg-emerald-500/15 text-[var(--color-text-primary)]'
+                      : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)]'
+                  }`}
+                >
+                  <span className="block text-[11px] font-semibold tracking-wide uppercase">
+                    {label}
+                  </span>
+                  <span className="mt-0.5 block min-h-5 text-sm font-medium">
+                    {value || 'Ищем…'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </aside>
       </div>
-      {error ? (
-        <p role="alert" className="mt-3 text-sm text-[var(--color-danger)]">
-          {error}
-        </p>
-      ) : null}
     </Modal>
   );
 }

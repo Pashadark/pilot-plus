@@ -52,6 +52,11 @@ describe('DocumentCameraCapture', () => {
       audio: false,
     });
     expect(screen.getByText('Поместите документ в рамку')).toBeTruthy();
+    expect(screen.getByRole('dialog').className).toContain('max-w-6xl');
+    expect(screen.getByTestId('document-camera-layout').className).toContain(
+      'lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]',
+    );
+    expect(screen.getByTestId('document-camera-fields').className).toContain('lg:overflow-y-auto');
     const guide = screen.getByTestId('document-camera-guide');
     expect(guide.getAttribute('data-document-orientation')).toBe('portrait');
     expect(guide.className).toContain('border-slate-400');
