@@ -16,6 +16,39 @@ import { getDocumentCameraGuide, getDocumentCameraSourceRect } from './document-
 type FocusCapabilities = MediaTrackCapabilities & { focusMode?: string[] };
 type FocusConstraint = MediaTrackConstraintSet & { focusMode: string };
 
+const LIVE_OCR_MIN_INTERVAL_MS = 900;
+const LIVE_OCR_MAX_ATTEMPTS = 20;
+
+type OcrHighlight = {
+  key: keyof ClientOcrFields;
+  top: string;
+  left: string;
+  width: string;
+  height?: string;
+};
+
+const ocrHighlights: Record<ClientOcrDocumentKind, readonly OcrHighlight[]> = {
+  PASSPORT_MAIN: [
+    { key: 'passportIssuedBy', top: '12%', left: '12%', width: '76%', height: '8%' },
+    { key: 'passportIssuedAt', top: '23%', left: '12%', width: '34%' },
+    { key: 'passportDivisionCode', top: '23%', left: '54%', width: '34%' },
+    { key: 'lastName', top: '48%', left: '38%', width: '50%' },
+    { key: 'firstName', top: '57%', left: '38%', width: '50%' },
+    { key: 'middleName', top: '66%', left: '38%', width: '50%' },
+    { key: 'birthDate', top: '75%', left: '38%', width: '36%' },
+    { key: 'passportSeries', top: '84%', left: '10%', width: '25%' },
+    { key: 'passportNumber', top: '84%', left: '42%', width: '46%' },
+  ],
+  PASSPORT_REGISTRATION: [
+    { key: 'registrationAddress', top: '36%', left: '10%', width: '80%', height: '22%' },
+  ],
+  DRIVER_LICENSE: [
+    { key: 'driverLicense', top: '67%', left: '48%', width: '43%' },
+    { key: 'driverLicenseIssuedAt', top: '46%', left: '48%', width: '20%' },
+    { key: 'driverLicenseExpiresAt', top: '46%', left: '71%', width: '20%' },
+  ],
+};
+
 const liveOcrFields: Record<
   ClientOcrDocumentKind,
   readonly { key: keyof ClientOcrFields; label: string }[]
@@ -146,7 +179,7 @@ export function DocumentCameraCapture({
           if (
             !active ||
             liveOcrInFlight ||
-            liveOcrAttempts >= 8 ||
+            liveOcrAttempts >= LIVE_OCR_MAX_ATTEMPTS ||
             !video?.videoWidth ||
             !video.videoHeight
           ) {
@@ -159,7 +192,7 @@ export function DocumentCameraCapture({
           try {
             const preview = document.createElement('canvas');
             const crop = sourceRect();
-            preview.width = Math.min(1280, Math.round(crop.width));
+            preview.width = Math.min(960, Math.round(crop.width));
             preview.height = Math.round(preview.width * (crop.height / crop.width));
             preview
               .getContext('2d')
@@ -225,7 +258,11 @@ export function DocumentCameraCapture({
           const hardFailure = quality.status === 'too-dark' || quality.status === 'too-bright';
           if (hardFailure) ocrConfirmed = false;
           setFrameStatus(ocrConfirmed && !hardFailure ? 'ready' : quality.status);
-          if (quality.status !== 'waiting' && !hardFailure && Date.now() - lastLiveOcrAt >= 2_200) {
+          if (
+            quality.status !== 'waiting' &&
+            !hardFailure &&
+            Date.now() - lastLiveOcrAt >= LIVE_OCR_MIN_INTERVAL_MS
+          ) {
             void recognizeLiveFrame();
           }
         }, 450);
@@ -313,27 +350,33 @@ export function DocumentCameraCapture({
       }}
       title={`Сфотографировать: ${documentLabel}`}
       description="Расположите документ целиком внутри рамки, без бликов и обрезанных углов."
-      style={{ maxWidth: 'min(96vw, 72rem)' }}
-      className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-      footer={
-        <div className="flex justify-end">
-          <Button
-            variant="secondary"
-            leadingIcon={<FiX aria-hidden />}
-            onClick={() => onOpenChange(false)}
-          >
-            Отмена
-          </Button>
-        </div>
-      }
+      hideTitle
+      style={{
+        maxWidth: 'min(96vw, 72rem)',
+        background: 'transparent',
+        border: 0,
+        boxShadow: 'none',
+        padding: 0,
+      }}
+      className="max-h-[calc(100dvh-2rem)] overflow-y-auto lg:overflow-visible"
     >
       <div
         data-testid="document-camera-layout"
-        className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(20rem,2fr)] lg:items-start"
+        className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(20rem,2fr)] lg:items-stretch"
       >
-        <section data-testid="document-camera-viewport" className="min-w-0">
+        <section
+          data-testid="document-camera-card"
+          className="min-w-0 rounded-[var(--radius-panel)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-floating)]"
+        >
+          <div className="mb-4">
+            <h2 className="text-base font-semibold text-[var(--color-text-primary)]">Камера</h2>
+            <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+              {documentLabel}. Держите документ целиком внутри рамки.
+            </p>
+          </div>
           <div
             ref={viewportRef}
+            data-testid="document-camera-viewport"
             className="relative aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-md)] bg-black"
           >
             <video ref={videoRef} autoPlay playsInline muted className="size-full object-cover" />
@@ -352,21 +395,24 @@ export function DocumentCameraCapture({
                       aspectRatio: String(guide.aspectRatio),
                     }
               }
-              className={`pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border-[3px] shadow-[0_0_0_999px_rgba(0,0,0,.48)] transition-colors duration-200 ${
-                frameStatus === 'waiting'
-                  ? 'border-slate-400'
-                  : frameStatus === 'ready'
-                    ? 'border-emerald-400'
-                    : 'border-red-500'
+              className={`pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border-[3px] shadow-[0_0_0_999px_rgba(0,0,0,.48)] transition-colors duration-200 ${
+                frameStatus === 'ready' ? 'border-emerald-400' : 'border-red-500'
               }`}
             >
+              {ocrHighlights[documentKind].map(({ key, ...position }) =>
+                liveFields[key] ? (
+                  <span
+                    key={key}
+                    aria-hidden
+                    data-ocr-highlight={key}
+                    style={position}
+                    className="absolute h-[5%] rounded-sm border border-emerald-300/45 bg-emerald-300/25 shadow-[0_0_10px_rgba(110,231,183,.2)] transition-opacity duration-200"
+                  />
+                ) : null,
+              )}
               <span
                 className={`absolute bottom-3 left-1/2 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-full px-3 py-1.5 text-center text-xs font-semibold text-white shadow-sm ${
-                  frameStatus === 'waiting'
-                    ? 'bg-slate-700/90'
-                    : frameStatus === 'ready'
-                      ? 'bg-emerald-600/90'
-                      : 'bg-red-600/90'
+                  frameStatus === 'ready' ? 'bg-emerald-600/90' : 'bg-red-600/90'
                 }`}
               >
                 {documentFrameMessages[frameStatus]}
@@ -386,17 +432,17 @@ export function DocumentCameraCapture({
         </section>
         <aside
           data-testid="document-camera-fields"
-          className="min-w-0 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-3 lg:max-h-[calc(100dvh-13rem)] lg:overflow-y-auto"
+          className="flex min-w-0 flex-col rounded-[var(--radius-panel)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-floating)] lg:max-h-[calc(100dvh-2rem)]"
         >
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <p className="text-sm font-semibold text-[var(--color-text-primary)]">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-[var(--color-text-primary)]">
               Данные из камеры
-            </p>
+            </h2>
             <span className="text-xs text-[var(--color-text-secondary)]">
               {liveOcrBusy ? 'Читаем…' : 'Зелёным — распознано'}
             </span>
           </div>
-          <div className="grid gap-2">
+          <div className="grid min-h-0 flex-1 gap-2 overflow-y-auto pr-1">
             {liveOcrFields[documentKind].map(({ key, label }) => {
               const value = liveFields[key];
               return (
@@ -441,6 +487,14 @@ export function DocumentCameraCapture({
                 : 'Распознаём документ автоматически'}
             </span>
           </div>
+          <Button
+            variant="secondary"
+            leadingIcon={<FiX aria-hidden />}
+            className="mt-4 w-full justify-center"
+            onClick={() => onOpenChange(false)}
+          >
+            Отмена
+          </Button>
         </aside>
       </div>
     </Modal>

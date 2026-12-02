@@ -19,10 +19,12 @@ function frame(width: number, height: number, luminanceAt: (x: number, y: number
 
 describe('analyzeDocumentFrame', () => {
   it('даёт короткие подсказки для расстояния и фокуса прямо в камере', () => {
-    expect(documentFrameMessages.waiting).toBe('Поместите документ в рамку');
-    expect(documentFrameMessages['not-aligned']).toContain('Поднесите ближе');
-    expect(documentFrameMessages['too-bright']).toContain('Отодвиньте');
+    expect(documentFrameMessages.waiting).toBe('Документ не виден');
+    expect(documentFrameMessages['too-dark']).toBe('Мало света');
+    expect(documentFrameMessages['not-aligned']).toBe('Поднесите ближе');
+    expect(documentFrameMessages['too-bright']).toBe('Отодвиньте дальше');
     expect(documentFrameMessages.blurred).toContain('Не двигайте');
+    expect(documentFrameMessages.ready).toBe('Документ виден хорошо');
   });
 
   it('помечает резкий документ, заполняющий все четыре части рамки, как готовый', () => {

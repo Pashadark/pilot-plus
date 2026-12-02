@@ -51,19 +51,34 @@ describe('DocumentCameraCapture', () => {
       },
       audio: false,
     });
-    expect(screen.getByText('Поместите документ в рамку')).toBeTruthy();
-    expect(screen.getByRole('dialog').style.maxWidth).toBe('min(96vw, 72rem)');
+    expect(screen.getByText('Документ не виден')).toBeTruthy();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.style.maxWidth).toBe('min(96vw, 72rem)');
+    expect(dialog.style.background).toBe('transparent');
+    expect(dialog.style.border).toBe('0px');
+    expect(dialog.style.boxShadow).toBe('none');
+    expect(dialog.style.padding).toBe('0px');
+    expect(dialog.querySelector('footer')).toBeNull();
     expect(screen.getByTestId('document-camera-layout').className).toContain(
       'lg:grid-cols-[minmax(0,3fr)_minmax(20rem,2fr)]',
     );
-    expect(screen.getByTestId('document-camera-fields').className).toContain('lg:overflow-y-auto');
+    expect(screen.getByTestId('document-camera-card').className).toContain(
+      'bg-[var(--color-surface)]',
+    );
+    expect(screen.getByTestId('document-camera-card').className).toContain('shadow-');
+    expect(screen.getByTestId('document-camera-fields').className).toContain(
+      'bg-[var(--color-surface)]',
+    );
+    expect(screen.getByTestId('document-camera-fields').className).toContain('shadow-');
     expect(screen.queryByRole('button', { name: 'Сделать снимок' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Навести фокус' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Отмена' })).toBeTruthy();
+    expect(
+      within(screen.getByTestId('document-camera-fields')).getByRole('button', { name: 'Отмена' }),
+    ).toBeTruthy();
     const guide = screen.getByTestId('document-camera-guide');
     expect(guide.getAttribute('data-document-orientation')).toBe('portrait');
-    expect(guide.className).toContain('border-slate-400');
-    expect(within(guide).getByText('Поместите документ в рамку')).toBeTruthy();
+    expect(guide.className).toContain('border-red-500');
+    expect(within(guide).getByText('Документ не виден')).toBeTruthy();
     expect(view.container.querySelector('video')?.srcObject).toBe(stream);
     await waitFor(() =>
       expect(applyConstraints).toHaveBeenCalledWith({
@@ -176,15 +191,13 @@ describe('DocumentCameraCapture', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
       callback(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }));
     });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ fields: { lastName: 'ИВАНОВ', firstName: 'ИВАН' } }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
-      ),
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ fields: { lastName: 'ИВАНОВ', firstName: 'ИВАН' } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
     );
+    vi.stubGlobal('fetch', fetchMock);
     const videoTrack = {
       stop: vi.fn(),
       getCapabilities: () => ({}),
@@ -217,7 +230,13 @@ describe('DocumentCameraCapture', () => {
     expect(recognized.closest('[data-live-ocr-field]')?.className).toContain('bg-emerald-500/15');
     expect(screen.getByText('Фамилия')).toBeTruthy();
     expect(screen.getByTestId('document-camera-guide').className).toContain('border-emerald-400');
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    const highlight = screen.getByTestId('document-camera-guide').querySelector(
+      '[data-ocr-highlight="lastName"]',
+    );
+    expect(highlight?.className).toContain('bg-emerald-300/25');
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2), {
+      timeout: 1_900,
+    });
     expect(onCapture).not.toHaveBeenCalled();
   });
 
