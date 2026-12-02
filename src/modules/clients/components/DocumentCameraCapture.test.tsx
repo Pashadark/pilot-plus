@@ -52,11 +52,14 @@ describe('DocumentCameraCapture', () => {
       audio: false,
     });
     expect(screen.getByText('Поместите документ в рамку')).toBeTruthy();
-    expect(screen.getByRole('dialog').className).toContain('max-w-6xl');
+    expect(screen.getByRole('dialog').style.maxWidth).toBe('min(96vw, 72rem)');
     expect(screen.getByTestId('document-camera-layout').className).toContain(
-      'lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]',
+      'lg:grid-cols-[minmax(0,3fr)_minmax(20rem,2fr)]',
     );
     expect(screen.getByTestId('document-camera-fields').className).toContain('lg:overflow-y-auto');
+    expect(screen.queryByRole('button', { name: 'Сделать снимок' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Навести фокус' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Отмена' })).toBeTruthy();
     const guide = screen.getByTestId('document-camera-guide');
     expect(guide.getAttribute('data-document-orientation')).toBe('portrait');
     expect(guide.className).toContain('border-slate-400');
@@ -196,13 +199,14 @@ describe('DocumentCameraCapture', () => {
       value: { getUserMedia: vi.fn().mockResolvedValue(stream) },
     });
 
+    const onCapture = vi.fn();
     const view = render(
       <DocumentCameraCapture
         open
         documentKind="PASSPORT_MAIN"
         onOpenChange={vi.fn()}
         documentLabel="Основной разворот паспорта"
-        onCapture={vi.fn()}
+        onCapture={onCapture}
       />,
     );
     const video = view.container.querySelector('video');
@@ -213,5 +217,86 @@ describe('DocumentCameraCapture', () => {
     expect(recognized.closest('[data-live-ocr-field]')?.className).toContain('bg-emerald-500/15');
     expect(screen.getByText('Фамилия')).toBeTruthy();
     expect(screen.getByTestId('document-camera-guide').className).toContain('border-emerald-400');
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(onCapture).not.toHaveBeenCalled();
+  });
+
+  it('автоматически сохраняет полностью распознанный документ ровно один раз', async () => {
+    const data = new Uint8ClampedArray(240 * 180 * 4);
+    for (let index = 0; index < data.length; index += 4) {
+      data[index] = 130;
+      data[index + 1] = 130;
+      data[index + 2] = 130;
+      data[index + 3] = 255;
+    }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: () => ({ data, width: 240, height: 180 }),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+      callback(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }));
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            fields: {
+              lastName: 'ИВАНОВ',
+              firstName: 'ИВАН',
+              middleName: 'ИВАНОВИЧ',
+              birthDate: '1990-07-15',
+              passportSeries: '4512',
+              passportNumber: '346678',
+              passportIssuedAt: '2012-08-20',
+              passportDivisionCode: '770-001',
+              passportIssuedBy: 'ОТДЕЛОМ МВД РОССИИ ПО ГОРОДУ',
+            },
+          }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+      ),
+    );
+    const videoTrack = {
+      stop: vi.fn(),
+      getCapabilities: () => ({}),
+      applyConstraints: vi.fn(),
+    };
+    const stream = {
+      getTracks: () => [videoTrack],
+      getVideoTracks: () => [videoTrack],
+    } as unknown as MediaStream;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockResolvedValue(stream) },
+    });
+    const onCapture = vi.fn();
+    const onOpenChange = vi.fn();
+
+    const view = render(
+      <DocumentCameraCapture
+        open
+        documentKind="PASSPORT_MAIN"
+        onOpenChange={onOpenChange}
+        documentLabel="Основной разворот паспорта"
+        onCapture={onCapture}
+      />,
+    );
+    const video = view.container.querySelector('video');
+    Object.defineProperty(video, 'videoWidth', { configurable: true, value: 1280 });
+    Object.defineProperty(video, 'videoHeight', { configurable: true, value: 720 });
+
+    await screen.findByText(
+      'Все данные распознаны — сохраняем автоматически',
+      {},
+      { timeout: 4_000 },
+    );
+    await waitFor(() => expect(onCapture).toHaveBeenCalledOnce(), { timeout: 4_000 });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(onCapture).toHaveBeenCalledOnce();
   });
 });

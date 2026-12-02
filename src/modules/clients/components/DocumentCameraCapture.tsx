@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { FiCamera, FiCrosshair, FiX } from 'react-icons/fi';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FiCheckCircle, FiX } from 'react-icons/fi';
 
 import type { ClientOcrDocumentKind, ClientOcrFields } from '@/modules/clients/document-ocr';
 import { Button } from '@/shared/ui/Button';
@@ -59,11 +59,9 @@ export function DocumentCameraCapture({
   const videoRef = useRef<HTMLVideoElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const focusTrackRef = useRef<MediaStreamTrack | null>(null);
-  const focusModesRef = useRef<string[]>([]);
+  const autoCaptureCommittedRef = useRef(false);
   const [error, setError] = useState('');
   const [frameStatus, setFrameStatus] = useState<DocumentFrameStatus>('waiting');
-  const [focusAvailable, setFocusAvailable] = useState(false);
   const [focusEnabled, setFocusEnabled] = useState(false);
   const [liveFields, setLiveFields] = useState<ClientOcrFields>({});
   const [liveOcrBusy, setLiveOcrBusy] = useState(false);
@@ -77,10 +75,10 @@ export function DocumentCameraCapture({
     let liveOcrAttempts = 0;
     let lastLiveOcrAt = 0;
     let ocrConfirmed = false;
+    autoCaptureCommittedRef.current = false;
     void Promise.resolve().then(() => {
       if (!active) return;
       setFrameStatus('waiting');
-      setFocusAvailable(false);
       setFocusEnabled(false);
       setLiveFields({});
       setLiveOcrBusy(false);
@@ -114,17 +112,10 @@ export function DocumentCameraCapture({
         if (video) video.srcObject = stream;
 
         const focusTrack = stream.getVideoTracks()[0] ?? null;
-        focusTrackRef.current = focusTrack;
         if (focusTrack && typeof focusTrack.getCapabilities === 'function') {
           const capabilities = focusTrack.getCapabilities() as FocusCapabilities;
           const focusModes = capabilities.focusMode ?? [];
-          focusModesRef.current = focusModes;
           const supportsContinuousFocus = focusModes.includes('continuous');
-          setFocusAvailable(
-            supportsContinuousFocus ||
-              focusModes.includes('single-shot') ||
-              focusModes.includes('manual'),
-          );
           if (supportsContinuousFocus) {
             void focusTrack
               .applyConstraints({
@@ -245,24 +236,15 @@ export function DocumentCameraCapture({
       if (qualityTimer !== undefined) window.clearInterval(qualityTimer);
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
-      focusTrackRef.current = null;
-      focusModesRef.current = [];
     };
   }, [documentKind, guide.aspectRatio, open]);
 
-  const requestFocus = () => {
-    const track = focusTrackRef.current;
-    if (!track) return;
-    const focusMode = focusModesRef.current.includes('single-shot') ? 'single-shot' : 'continuous';
-    void track
-      .applyConstraints({ advanced: [{ focusMode } as FocusConstraint] })
-      .then(() => setFocusEnabled(true))
-      .catch(() => setFocusEnabled(false));
-  };
-
-  const capture = () => {
+  const capture = useCallback(() => {
     const video = videoRef.current;
-    if (!video?.videoWidth || !video.videoHeight) return;
+    if (!video?.videoWidth || !video.videoHeight) {
+      autoCaptureCommittedRef.current = false;
+      return;
+    }
     const crop = getDocumentCameraSourceRect({
       kind: documentKind,
       videoWidth: video.videoWidth,
@@ -288,14 +270,39 @@ export function DocumentCameraCapture({
       );
     canvas.toBlob(
       (blob) => {
-        if (!blob) return;
+        if (!blob) {
+          autoCaptureCommittedRef.current = false;
+          return;
+        }
         onCapture(new File([blob], `document-${Date.now()}.jpg`, { type: 'image/jpeg' }));
         onOpenChange(false);
       },
       'image/jpeg',
       0.92,
     );
-  };
+  }, [documentKind, onCapture, onOpenChange]);
+
+  const allRequiredFieldsReady = liveOcrFields[documentKind].every(({ key }) =>
+    Boolean(liveFields[key]?.trim()),
+  );
+
+  useEffect(() => {
+    if (
+      !open ||
+      error ||
+      frameStatus !== 'ready' ||
+      !allRequiredFieldsReady ||
+      autoCaptureCommittedRef.current
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (autoCaptureCommittedRef.current) return;
+      autoCaptureCommittedRef.current = true;
+      capture();
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [allRequiredFieldsReady, capture, error, frameStatus, open]);
 
   return (
     <Modal
@@ -306,14 +313,10 @@ export function DocumentCameraCapture({
       }}
       title={`Сфотографировать: ${documentLabel}`}
       description="Расположите документ целиком внутри рамки, без бликов и обрезанных углов."
-      className="max-h-[calc(100dvh-2rem)] max-w-6xl overflow-y-auto"
+      style={{ maxWidth: 'min(96vw, 72rem)' }}
+      className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
       footer={
-        <div className="flex justify-end gap-2">
-          {focusAvailable ? (
-            <Button variant="soft" leadingIcon={<FiCrosshair aria-hidden />} onClick={requestFocus}>
-              Навести фокус
-            </Button>
-          ) : null}
+        <div className="flex justify-end">
           <Button
             variant="secondary"
             leadingIcon={<FiX aria-hidden />}
@@ -321,21 +324,14 @@ export function DocumentCameraCapture({
           >
             Отмена
           </Button>
-          <Button
-            leadingIcon={<FiCamera aria-hidden />}
-            onClick={capture}
-            disabled={Boolean(error)}
-          >
-            Сделать снимок
-          </Button>
         </div>
       }
     >
       <div
         data-testid="document-camera-layout"
-        className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)] lg:items-start"
+        className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(20rem,2fr)] lg:items-start"
       >
-        <div>
+        <section data-testid="document-camera-viewport" className="min-w-0">
           <div
             ref={viewportRef}
             className="relative aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-md)] bg-black"
@@ -380,19 +376,17 @@ export function DocumentCameraCapture({
           <p className="mt-3 text-sm text-[var(--color-text-secondary)]">
             {focusEnabled
               ? 'Непрерывный автофокус камеры включён.'
-              : focusAvailable
-                ? 'Камера поддерживает фокусировку — при необходимости нажмите «Навести фокус».'
-                : 'Эта камера не позволяет браузеру управлять фокусом. Держите документ неподвижно и немного измените расстояние.'}
+              : 'Держите документ неподвижно и немного измените расстояние, если изображение нечёткое.'}
           </p>
           {error ? (
             <p role="alert" className="mt-3 text-sm text-[var(--color-danger)]">
               {error}
             </p>
           ) : null}
-        </div>
+        </section>
         <aside
           data-testid="document-camera-fields"
-          className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-3 lg:max-h-[calc(100dvh-13rem)] lg:overflow-y-auto"
+          className="min-w-0 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-3 lg:max-h-[calc(100dvh-13rem)] lg:overflow-y-auto"
         >
           <div className="mb-3 flex items-center justify-between gap-3">
             <p className="text-sm font-semibold text-[var(--color-text-primary)]">
@@ -424,6 +418,28 @@ export function DocumentCameraCapture({
                 </div>
               );
             })}
+          </div>
+          <div
+            role="status"
+            className={`mt-3 flex items-start gap-3 rounded-[var(--radius-sm)] border px-3 py-3 text-sm font-medium ${
+              allRequiredFieldsReady && frameStatus === 'ready'
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-[var(--color-text-primary)]'
+                : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)]'
+            }`}
+          >
+            <FiCheckCircle
+              aria-hidden
+              className={`mt-0.5 shrink-0 ${
+                allRequiredFieldsReady && frameStatus === 'ready'
+                  ? 'text-emerald-500'
+                  : 'text-[var(--color-text-tertiary)]'
+              }`}
+            />
+            <span>
+              {allRequiredFieldsReady && frameStatus === 'ready'
+                ? 'Все данные распознаны — сохраняем автоматически'
+                : 'Распознаём документ автоматически'}
+            </span>
           </div>
         </aside>
       </div>
