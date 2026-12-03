@@ -49,7 +49,7 @@ export async function receiveAvitoMessage(
         (message && event.messageId !== message.id)
       )
         throw Error('AVITO_SCOPE');
-      if (!message || input.rentalAllowed === false) {
+      if (!message || input.rentalAllowed !== true) {
         await tx.avitoInboxEvent.update({ where: { id: event.id }, data: { state: 'IGNORED' } });
         return { ignored: true };
       }

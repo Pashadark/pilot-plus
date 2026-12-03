@@ -32,19 +32,13 @@ export function loadRentalFleet(db: PrismaClient, companyId: string) {
 }
 
 export async function prepareAssistantInput(
-  input: { chatId: string; chat: unknown; message: unknown },
+  input: { chatId: string; message: unknown; eligible: boolean },
   config: AssistantConfig,
-  api: AvitoClient,
   db: PrismaClient,
 ) {
-  const eligible = eligibleRentalAd(
-    input.chat,
-    config.accountId,
-    activeRentalIds(await api.activeItems()),
-  );
   const leadId = avitoId(config.companyId, config.accountId, input.chatId);
-  const state = await saveAssistantEvent({ ...input, leadId, eligible }, config, db);
-  if (!state) return { rentalAllowed: eligible };
+  const state = await saveAssistantEvent({ ...input, leadId }, config, db);
+  if (!state) return {};
   let matchingSummary: string | undefined;
   if (state.request.startDay || state.request.startsAt) {
     matchingSummary =
@@ -52,7 +46,6 @@ export async function prepareAssistantInput(
       customerReply(await loadRentalFleet(db, config.companyId), state.request, new Date());
   }
   return {
-    rentalAllowed: eligible,
     rentalRequest: state.request,
     matchingSummary,
     conversationText: state.messages.map((m) => `${m.at}: ${m.text}`).join('\n'),

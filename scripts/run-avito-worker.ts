@@ -5,6 +5,8 @@ import { receiveAvitoMessage } from '../src/modules/leads/avito/intake';
 import { verifyAvitoEvent } from '../src/modules/leads/avito/verify';
 import { prepareAssistantInput, tickAssistant } from '../src/modules/leads/avito/assistant-worker';
 import { readAvitoControl } from '../src/modules/leads/avito/control';
+import { activeRentalIds } from '../src/modules/leads/avito/assistant-runtime';
+import { eligibleRentalAd } from '../src/modules/leads/avito/rental-request';
 
 const config = {
   companyId: process.env.AVITO_COMPANY_ID || '',
@@ -86,8 +88,17 @@ async function main() {
     }
     try {
       const verified = await verifyAvitoEvent(api, event, config.accountId);
+      const rentalAllowed = eligibleRentalAd(
+        verified.chat,
+        config.accountId,
+        activeRentalIds(await api.activeItems()),
+      );
       const assistantInput = assistant
-        ? await prepareAssistantInput({ ...verified, chatId: event.chatId }, assistant, api, prisma)
+        ? await prepareAssistantInput(
+            { ...verified, chatId: event.chatId, eligible: rentalAllowed },
+            assistant,
+            prisma,
+          )
         : {};
       const control = await readAvitoControl(config.companyId, prisma);
       const result = await receiveAvitoMessage(
@@ -95,6 +106,7 @@ async function main() {
           ...verified,
           ...assistantInput,
           ...(!control.enabled ? { rentalRequest: undefined } : {}),
+          rentalAllowed,
           eventId: event.id,
           chatId: event.chatId,
         },

@@ -26,6 +26,7 @@ const input = {
   name: 'Клиент',
   title: 'Прокат',
   chatVerified: true,
+  rentalAllowed: true,
 };
 function fixture(
   existing: {
@@ -61,6 +62,14 @@ function fixture(
   return { tx, db };
 }
 describe('Avito transactional intake', () => {
+  it('ignores a verified incoming message if the rental listing was not verified', async () => {
+    const { tx, db } = fixture();
+    const result = await receiveAvitoMessage({ ...input, rentalAllowed: undefined }, config, db);
+    expect(result).toEqual({ ignored: true });
+    expect(tx.lead.create).not.toHaveBeenCalled();
+    expect(tx.botNotificationJob.createMany).not.toHaveBeenCalled();
+  });
+
   it('notifies staff once with a stable handoff key when a legacy lead becomes complete', async () => {
     const { tx, db } = fixture({
       id: 'lead',
