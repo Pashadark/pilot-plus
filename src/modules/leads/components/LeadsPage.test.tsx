@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { LeadsPage } from './LeadsPage';
+import { LeadCreateForm } from './LeadCreateForm';
 
 describe('LeadsPage', () => {
   it('does not render an empty telephone link', () => {
@@ -31,9 +32,8 @@ describe('LeadsPage', () => {
   });
   it('offers optional surname and follow-up fields plus the new sources', () => {
     const markup = renderToStaticMarkup(
-      createElement(LeadsPage, {
+      createElement(LeadCreateForm, {
         companies: [{ id: 'company-1', name: 'СУПА ПРО' }],
-        leads: [],
       }),
     );
 

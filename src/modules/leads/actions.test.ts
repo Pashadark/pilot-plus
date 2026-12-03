@@ -109,9 +109,7 @@ describe('lead actions', () => {
       select: { id: true },
     });
     expect(transaction.botNotificationJob.createMany).toHaveBeenCalledWith({
-      data: [
-        expect.objectContaining({ template: 'LEAD_CREATED', chatId: '-100777' }),
-      ],
+      data: [expect.objectContaining({ template: 'LEAD_CREATED', chatId: '-100777' })],
       skipDuplicates: true,
     });
     expect(JSON.stringify(transaction.botNotificationJob.createMany.mock.calls)).not.toMatch(
@@ -154,10 +152,17 @@ describe('lead actions', () => {
       select: { id: true },
     });
     expect(transaction.botNotificationJob.createMany).toHaveBeenCalledWith({
-      data: [
-        expect.objectContaining({ template: 'LEAD_STATUS_CHANGED', chatId: '-100777' }),
-      ],
+      data: [expect.objectContaining({ template: 'LEAD_STATUS_CHANGED', chatId: '-100777' })],
       skipDuplicates: true,
     });
+  });
+
+  it('rejects a stale move from the board before changing the status', async () => {
+    const form = statusForm('QUALIFIED');
+    form.set('expectedStatus', 'CONTACTED');
+
+    await expect(updateLeadStatusAction(form)).rejects.toThrow('Статус заявки уже изменился');
+    expect(transaction.lead.updateMany).not.toHaveBeenCalled();
+    expect(transaction.auditLog.create).not.toHaveBeenCalled();
   });
 });

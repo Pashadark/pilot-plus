@@ -133,7 +133,10 @@ export async function updateLeadStatusAction(formData: FormData): Promise<void> 
   if (!access) throw new Error('Недостаточно прав.');
   const leadId = formData.get('leadId');
   const status = parseLeadStatus(formData.get('status'));
+  const expectedValue = formData.get('expectedStatus');
+  const expectedStatus = parseLeadStatus(expectedValue);
   if (typeof leadId !== 'string' || !leadId || !status) throw new Error('Некорректные данные.');
+  if (expectedValue !== null && !expectedStatus) throw new Error('Некорректные данные.');
 
   const changed = await prisma.$transaction(
     async (transaction) => {
@@ -145,6 +148,9 @@ export async function updateLeadStatusAction(formData: FormData): Promise<void> 
         select: { id: true, companyId: true, status: true },
       });
       if (!lead) throw new Error('Заявка не найдена.');
+      if (expectedStatus && lead.status !== expectedStatus) {
+        throw new Error('Статус заявки уже изменился. Обновите страницу.');
+      }
       if (lead.status === status) return false;
 
       const update = await transaction.lead.updateMany({
